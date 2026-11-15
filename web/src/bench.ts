@@ -32,7 +32,8 @@ export async function runBench(canvas: HTMLCanvasElement, gl: WebGL2RenderingCon
   for (const [name, view] of Object.entries(VIEWS)) {
     for (const [w, h] of SIZES) {
       for (const steps of STEPS) {
-        setView({ ...DEFAULTS, ...view, steps, quality: 1 });
+        // the smooth disk, so new numbers can be compared with the ones already written down. add ?gas=1 to time the gas look
+        setView({ ...DEFAULTS, ...view, steps, quality: 1, gas: new URLSearchParams(location.search).get('gas') === '1' });
         canvas.width = w;
         canvas.height = h;
         // a few untimed frames first so shader compiling and clock ramp up don't count

@@ -32,18 +32,35 @@ function compile(type: number, src: string) {
   return shader;
 }
 
-// links the quad and the black hole shader into one program
-const program = gl.createProgram();
-gl.attachShader(program, compile(gl.VERTEX_SHADER, vertSrc));
-gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragSrc));
-gl.linkProgram(program);
-if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'link failed');
-gl.useProgram(program);
+// links the quad and one build of the black hole shader into a program. the shader is built two ways from the same file:
+// the smooth disk, and the glowing gas look, which carries a lot more code
+function link(gas: boolean) {
+  const built = gl!.createProgram();
+  gl!.attachShader(built, compile(gl!.VERTEX_SHADER, vertSrc));
+  // the switch goes in right after the version line, which has to stay first
+  gl!.attachShader(built, compile(gl!.FRAGMENT_SHADER, fragSrc.replace('\n', `\n#define GAS ${gas ? 1 : 0}\n`)));
+  gl!.linkProgram(built);
+  if (!gl!.getProgramParameter(built, gl!.LINK_STATUS)) throw new Error(gl!.getProgramInfoLog(built) ?? 'link failed');
+  return built;
+}
+
+// each build is only made the first time it is needed, so a page that never shows the gas never pays for compiling it
+const programs: { smooth?: WebGLProgram; gas?: WebGLProgram } = {};
+let program: WebGLProgram;
+function use(gas: boolean) {
+  program = gas ? (programs.gas ??= link(true)) : (programs.smooth ??= link(false));
+  gl!.useProgram(program);
+}
 const u = (name: string) => gl.getUniformLocation(program, name);
+
+// how long the gas has been orbiting, in seconds. it only advances on the live page, so a test frame is always the same picture
+let gasTime = 0;
 
 // sends the whole view to the shader and traces every pixel once
 function draw() {
   const v = getView();
+  // the gas look only has anything to add when there is a disk
+  use(v.gas && v.disk);
   gl!.viewport(0, 0, canvas.width, canvas.height);
   gl!.uniform2f(u('u_resolution'), canvas.width, canvas.height);
   gl!.uniform1f(u('u_r'), v.r);
@@ -59,6 +76,8 @@ function draw() {
   gl!.uniform1i(u('u_steps'), v.steps);
   // exposure is in stops, each one doubles the disk's brightness
   gl!.uniform1f(u('u_exposure'), 2 ** v.exposure);
+  // only the gas build has a clock, the smooth one just ignores this
+  gl!.uniform1f(u('u_time'), gasTime);
   gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
 }
 
@@ -90,6 +109,10 @@ if (testMode) {
     dirty = true;
     changedAt = performance.now();
   });
+  // a full frame has to take less than this for the gas to be animated, and when it last moved
+  const FLOW_MS = 28;
+  let lastFlow = 0;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   // one pixel read back, it makes the browser wait for the gpu to finish
   const pixel = new Uint8Array(4);
   const waitForGpu = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
@@ -105,6 +128,19 @@ if (testMode) {
       canvas.height = h;
       dirty = true;
     }
+    // the gas keeps orbiting while nothing else changes, but only on a gpu quick enough to redraw every frame without stutter,
+    // only while the tab is showing, and never for someone who asked for less motion
+    const view = getView();
+    const flowing = view.gas && view.motion && view.disk && !moving && fullMs > 0 && fullMs < FLOW_MS && !document.hidden && !calm.matches;
+    if (flowing && !dirty) {
+      const now = performance.now();
+      gasTime += Math.min(0.1, (now - (lastFlow || now)) / 1000);
+      lastFlow = now;
+      draw();
+      requestAnimationFrame(frame);
+      return;
+    }
+    lastFlow = 0;
     if (dirty && !moving) {
       // times full quality frames once the view sits still, never mid drag
       if (fullMs === 0) {

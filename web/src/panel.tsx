@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { getView, setView, subscribe, DEFAULTS, LIMITS, PRESETS, type View } from './view';
 
 type NumKey = keyof typeof LIMITS;
-type BoolKey = 'disk' | 'redshift' | 'beaming' | 'uniform' | 'stars';
+type BoolKey = 'disk' | 'redshift' | 'beaming' | 'uniform' | 'stars' | 'gas' | 'motion';
 
 // one labeled slider tied to a number in the view, shows its value with units
 function Slider({ k, label, step, unit, fmt, view, disabled }: { k: NumKey; label: string; step: number; unit: string; fmt?: (x: number) => string; view: View; disabled?: boolean }) {
@@ -87,6 +87,8 @@ function Panel() {
 
         <section>
           <h2>Look</h2>
+          <Toggle k="gas" label="Glowing gas" hint="off shows the smooth disk the CPU tracer is checked against" view={view} disabled={noDisk} />
+          <Toggle k="motion" label="Gas in orbit" hint="inner rings lap the outer ones, on GPUs fast enough to keep up" view={view} disabled={noDisk || !view.gas} />
           <Slider k="exposure" label="Disk brightness" step={0.1} unit=" stops" fmt={signed} view={view} />
           <Toggle k="stars" label="Starfield" hint="off shows a checkerboard sky" view={view} />
         </section>

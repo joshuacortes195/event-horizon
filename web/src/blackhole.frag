@@ -17,6 +17,11 @@ uniform bool u_uniform;     // whole disk one temperature (the interstellar look
 uniform bool u_stars;       // starfield sky instead of the checkerboard
 uniform int u_steps;        // most steps a ray gets, the step count slider, never above MAX_STEPS
 uniform float u_exposure;   // disk brightness multiplier from the exposure slider, 1 matches the cpu
+// this file is compiled twice. GAS 0 is the smooth disk, the exact picture the cpu tracer draws. GAS 1 adds the glowing,
+// streaky gas look on top of the same ray paths. two programs, so the smooth one carries none of the gas code and runs as fast as ever
+#if GAS
+uniform float u_time;       // seconds the gas has been orbiting
+#endif
 
 out vec4 outColor;
 
@@ -30,6 +35,8 @@ const float BEND_TOL = 1e-4;
 // the cpu allows 100000 steps, 4000 is about six laps of the photon sphere,
 // so only a hair thin ring at the shadow edge can come out different. it's the top of the step slider
 const int MAX_STEPS = 4000;
+// how bright the gas is drawn next to the smooth sheet. under 1 so the side coming toward the camera keeps its color instead of burning out
+const float GAS_GAIN = 0.55;
 
 // the pull of gravity on light, -3M h^2 x / r^5, h is the ray's angular momentum
 vec3 accel(vec3 pos, vec3 vel) {
@@ -111,19 +118,90 @@ vec3 disk_color(float temp) {
               to_screen(0.0557 * c.x - 0.2040 * c.y + 1.0570 * c.z));
 }
 
+// cheap random numbers from a position, no sin so it acts the same on every gpu
+vec3 hash33(vec3 p) {
+  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yxx) * p.zyx);
+}
+
+#if GAS
+// linear light for the disk's blackbody glow, before any screen curve. same scale as disk_color: the hottest ring with no shifts is 1
+vec3 disk_light(float temp) {
+  if (u_peak <= 0.0) return vec3(0.0);
+  vec3 c = u_exposure * blackbody_xyz(temp) / blackbody_xyz(u_peak).y;
+  // cie xyz to linear srgb, negatives clipped since a very red glow sits outside what a screen can show
+  return max(vec3(3.2406 * c.x - 1.5372 * c.y - 0.4986 * c.z, -0.9689 * c.x + 1.8758 * c.y + 0.0415 * c.z,
+                  0.0557 * c.x - 0.2040 * c.y + 1.0570 * c.z), 0.0);
+}
+
+// one cheap random number from a grid corner
+float hash13(vec3 p) {
+  p = fract(p * 0.1031);
+  p += dot(p, p.zyx + 31.32);
+  return fract((p.x + p.y) * p.z);
+}
+
+// smooth random values on a 3d grid, blended between the corners of each cell
+float value_noise(vec3 p) {
+  vec3 cell = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  // the eight corners in a loop, so the shader stays small and quick to compile
+  float sum = 0.0;
+  for (int i = 0; i < 8; ++i) {
+    vec3 corner = vec3(float(i & 1), float((i >> 1) & 1), float(i >> 2));
+    vec3 w = mix(1.0 - f, f, corner);
+    sum += hash13(cell + corner) * w.x * w.y * w.z;
+  }
+  return sum;
+}
+
+// several layers of that noise, each finer and fainter, for clumps with detail inside them
+float fbm(vec3 p) {
+  float sum = 0.0, amp = 0.57;
+  for (int i = 0; i < 3; ++i) {
+    sum += amp * value_noise(p);
+    p = p * 2.03 + 17.0;
+    amp *= 0.5;
+  }
+  return sum;
+}
+
+// how thick the gas is at one spot on the disk, 0 to about 1.6. streaks run along the orbit because the pattern is
+// stretched around the circle and fine across it, and each ring turns at its own orbital speed
+float gas_density(vec3 hit, float r, float phase) {
+  // how far each ring has turned: orbital speed r^-1.5, so the inside laps the outside
+  float turn = phase * 60.0 * pow(r, -1.5);
+  float ang = atan(hit.x, hit.z) + turn;
+  // the angle goes in as a point on a circle, so there is no seam where it wraps
+  vec3 p = vec3(cos(ang) * 2.2, sin(ang) * 2.2, r * 1.15);
+  // broad clumps and fine streaks from the same layered noise, read at two scales in one loop
+  float d = 0.0;
+  for (int k = 0; k < 2; ++k) {
+    d += (k == 0 ? 0.55 : 0.45) * fbm(k == 0 ? p : vec3(cos(ang) * 6.0, sin(ang) * 6.0, r * 3.4) + 31.0);
+  }
+  return 1.6 * smoothstep(0.22, 0.78, d);
+}
+
+// film style curve: keeps color in the mid tones and rolls the bright side off to white, so hot gas glows instead of going flat
+vec3 film(vec3 c) {
+  c = max(c, 0.0);
+  // a little more color before the curve, pushed away from gray, since the curve itself pulls bright light toward white
+  float gray = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = max(mix(vec3(gray), c, 1.35), 0.0);
+  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+  c = clamp(c, 0.0, 1.0);
+  return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+#endif
+
 // debug sky: checkerboard on a huge sphere, 18 squares around and 9 top to bottom
 vec3 checker_sky(vec3 dir) {
   float lon = atan(dir.x, -dir.z);  // 0 is straight behind the hole
   float lat = acos(clamp(dir.y, -1.0, 1.0));
   int square = int(floor(lon / (PI / 9.0)) + floor(lat / (PI / 9.0)));
   return (square & 1) == 0 ? vec3(225.0) / 255.0 : vec3(40.0, 80.0, 160.0) / 255.0;
-}
-
-// cheap random numbers from a position, no sin so it acts the same on every gpu
-vec3 hash33(vec3 p) {
-  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-  p += dot(p, p.yxz + 33.33);
-  return fract((p.xxy + p.yxx) * p.zyx);
 }
 
 // starfield: chops the sky into little cells, a few of them get a star at a random spot.
@@ -140,7 +218,8 @@ vec3 star_sky(vec3 dir) {
     vec3 star = normalize(cell + 0.25 + 0.5 * hash33(cell + 13.0)) * scale;
     float d = length(dir * scale - star);
     // brightness falls off fast from the center, color goes from orange to blue white
-    float glow = exp(-d * d * 40.0) * (0.3 + 3.0 * h.y * h.y) * (layer == 0 ? 0.6 : 1.5);
+    // a tight point with a faint halo, so stars read as pin pricks and not blobs
+    float glow = (exp(-d * d * 260.0) + 0.12 * exp(-d * d * 30.0)) * (0.4 + 3.4 * h.y * h.y) * (layer == 0 ? 0.7 : 1.7);
     col += glow * mix(vec3(1.0, 0.75, 0.5), vec3(0.75, 0.85, 1.0), h.z);
   }
   return col;
@@ -171,6 +250,15 @@ void main() {
 
   // follow the ray until it falls in, escapes or hits the disk. running out of steps counts as falling in
   vec3 color = vec3(0.0);
+#if GAS
+  // gas look: light gathered so far in linear units, and how much of what lies behind still gets through
+  vec3 light = vec3(0.0);
+  float through = 1.0;
+  // the gas pattern is wound up by the spinning, so two copies half a cycle apart are cross faded and it never tangles
+  float cycle = u_time / 24.0;
+  float phase_a = fract(cycle), phase_b = fract(cycle + 0.5);
+  float blend_b = abs(2.0 * phase_a - 1.0);
+#endif
   for (int i = 0; i < MAX_STEPS; ++i) {
     // out of steps from the slider, counts as falling in
     if (i >= u_steps) break;
@@ -182,6 +270,10 @@ void main() {
     if (dot(pos, vel) > 0.0 && (r > ESCAPE_R || (r > u_outer && leftover_bend < BEND_TOL * r2 * r2))) {
       vec3 dir = normalize(vel);
       color = u_stars ? star_sky(dir) : checker_sky(dir);
+#if GAS
+      // whatever sky is left after the gas in front of it
+      light += through * color;
+#endif
       break;
     }
     vec3 prev = pos;
@@ -190,13 +282,45 @@ void main() {
     // crossed the disk plane this step, find where and check it's on the disk.
     // a ray starting right on the plane is leaving it, not hitting it
     if (u_outer > 0.0 && prev.y != 0.0 && (prev.y > 0.0) != (pos.y > 0.0)) {
-      float hit_r = length(mix(prev, pos, prev.y / (prev.y - pos.y)));
+      vec3 hit = mix(prev, pos, prev.y / (prev.y - pos.y));
+      float hit_r = length(hit);
       if (hit_r >= 6.0 && hit_r <= u_outer) {
         float temp = u_uniform ? u_peak : disk_temperature(hit_r, u_peak);
+#if !GAS
         color = disk_color(disk_g(hit_r, L) * temp);
         break;
+#else
+        // gas: clumpy, soft at both edges, and partly see through, so the ray carries on to whatever is behind
+        // only one copy of the pattern is worked out when the other would be faded all the way out, which is always the case for a still picture
+        float density = 0.0;
+        for (int k = 0; k < 2; ++k) {
+          float weight = k == 0 ? 1.0 - blend_b : blend_b;
+          if (weight > 0.005) density += weight * gas_density(hit, hit_r, k == 0 ? phase_a : phase_b);
+        }
+        float edges = smoothstep(6.0, 6.9, hit_r) * (1.0 - smoothstep(0.72 * u_outer, u_outer, hit_r));
+        float cover = clamp(0.92 * density * edges, 0.0, 0.97);
+        // thicker gas shines more, with a floor so the thin parts still glow
+        light += through * cover * GAS_GAIN * (0.35 + 0.9 * density) * disk_light(disk_g(hit_r, L) * temp);
+        through *= 1.0 - cover;
+        if (through < 0.02) break;
+#endif
       }
     }
+#if GAS
+    // gas: a faint haze hugging the disk plane, brightest near the hot inner rings. it softens the hard line where the sheet ends
+    if (u_outer > 0.0 && u_peak > 0.0 && abs(pos.y) < 1.6) {
+      float hr = length(pos);
+      if (hr > 6.0 && hr < u_outer) {
+        float warmth = max(heating(hr), 0.0) / heating(49.0 / 36.0 * 6.0);
+        float step_len = length(pos - prev);
+        light += through * u_exposure * 0.035 * step_len * exp(-2.4 * abs(pos.y)) * warmth * (1.0 - smoothstep(0.72 * u_outer, u_outer, hr)) * vec3(1.0, 0.62, 0.3);
+      }
+    }
+#endif
   }
+#if GAS
+  outColor = vec4(film(light), 1.0);
+#else
   outColor = vec4(color, 1.0);
+#endif
 }

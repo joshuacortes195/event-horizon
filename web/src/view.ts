@@ -12,6 +12,8 @@ export type View = {
   beaming: boolean;
   uniform: boolean; // whole disk one temperature, the interstellar look
   stars: boolean; // starfield, or the checkerboard when off
+  gas: boolean; // the disk drawn as streaky, glowing gas. off is the smooth sheet the cpu tracer draws
+  motion: boolean; // the gas orbits when the gpu is fast enough
   exposure: number; // disk brightness in stops, 0 matches the cpu
   steps: number; // most steps a ray gets
   quality: number; // traced rays per css pixel across, 1 is full resolution
@@ -35,7 +37,7 @@ export const DEFAULTS: View = {
   r: 30, fov: 60, elev: 8, azim: 0,
   disk: true, outer: 20, temp: 6000,
   redshift: true, beaming: true, uniform: false,
-  stars: true, exposure: 0, steps: 4000, quality: 1,
+  stars: true, gas: true, motion: true, exposure: 0, steps: 4000, quality: 1,
 };
 
 // one click camera and disk setups. the interstellar one copies the film team's paper:
@@ -72,7 +74,9 @@ export function readUrl(search: string): View {
   }
   const look = p.get('look');
   if (look) Object.assign(v, { redshift: look === 'physical', beaming: look === 'physical', uniform: look === 'uniform' });
-  for (const key of ['disk', 'redshift', 'beaming', 'uniform', 'stars'] as const) if (p.has(key)) v[key] = p.get(key) !== '0';
+  // the pixel test compares against the cpu tracer, which draws the smooth sheet, so a test view starts with the gas look off
+  if (p.has('test')) v.gas = false;
+  for (const key of ['disk', 'redshift', 'beaming', 'uniform', 'stars', 'gas', 'motion'] as const) if (p.has(key)) v[key] = p.get(key) !== '0';
   // a 0K disk is no disk, same as the cpu, whatever disk= says
   if (p.has('temp') && Number(p.get('temp')) <= 0) {
     v.disk = false;

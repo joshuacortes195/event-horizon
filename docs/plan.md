@@ -223,6 +223,10 @@ What changed while building it:
 - The gravity and Doppler toggles split at a ZAMO instead of a hovering emitter, since nothing can hover inside 2M and a fast spinning hole's disk reaches in there
 - My first set of tests let three broken versions through (the camera's forward lean, the ZAMO lapse, the camera's clock off the plane), and the review found three more (the camera's up direction, the gas's Omega, the disk hit radius). I added a test for each
 
+### Gas look (2026-11-15, outside the phases)
+
+The smooth disk looked like clay on the live page. Added a second build of the shader that paints the disk as streaky, partly see through gas with soft edges, a haze and a film style curve, with the gas orbiting on GPUs fast enough. It is on by default, switched by "Glowing gas" in the panel, and off in every pixel test, since the CPU tracer draws the smooth disk. The smooth build is the old shader exactly. Phase 7b (spin in the browser) is still next and has to be added to both builds.
+
 ## How numbers get measured
 
 Every metric goes in `results/` with the machine, browser and version, resolution, step count and build flags. No estimates.

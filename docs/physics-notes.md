@@ -455,3 +455,17 @@ Tests: face on from far away g = 1 / u^t, with u^t worked out from normalizing t
 ## What the Kerr tests catch
 
 I broke the code on purpose one piece at a time and ran the tests: spin pointing the wrong way, the forward seed not leaning in, a missing part of the momentum slope, the non-spinning lapse in place of the ZAMO one, the retrograde ISCO, the camera at the plain distance r instead of Boyer-Lindquist r, a typo in u^t, the camera's clock ignoring its height, a wrong slope of r, no swirl in l, the camera's up not made perpendicular to forward, Kepler's Omega in the Doppler part, the disk hit measured as plain distance, and no minimum step. Every one fails at least one test. My first tests let three through (the lean, the lapse and the camera's clock) and a review found three more (the up direction, Omega and the hit radius), which is why the theta, lapse, camera clock, every pixel, circular orbit and crossing point tests exist.
+
+## The gas look is not physics
+
+The thin disk model gives a smooth sheet with a hard inner edge at the ISCO and a hard outer edge, and every pixel of it is fully solid. That is what the equations say for an ideal thin disk, and it is what my C++ tracer draws, but a real disk is turbulent gas, and the smooth one looked like clay.
+
+So the page has a second build of the shader (`#define GAS 1` in `web/src/blackhole.frag`) that changes only what gets painted where a ray crosses the disk, never the ray's path:
+
+- The brightness at each crossing is multiplied by a density I make up from layered value noise. The noise is read in coordinates stretched around the orbit and fine across it, which is why it comes out as streaks. The angle goes in as a point on a circle so there is no seam.
+- Each ring's pattern turns at the real orbital rate, angular speed r^-1.5, so the inside laps the outside. Left alone that would wind the pattern tighter forever, so I draw two copies half a cycle apart and cross fade between them, and each one resets while it is faded out.
+- The disk is partly see through. A ray does not stop at its first crossing, it loses some of its light to the gas and carries on, so the images of the disk that are bent around the back show through the front.
+- The edges fade in and out over a little distance, and a faint glow is added along the disk plane.
+- The final brightness goes through a film style curve and not my old 1 - e^-x roll off, which was pulling everything bright toward cream.
+
+What stays real: the blackbody color for the temperature at that radius, and the factor g from the Doppler and gravitational shifts that moves that color and brightness. What is not real: the streaks (noise, not magnetohydrodynamics), the see through amount, the haze and the brightness curve. An interviewer could ask why I did not just make the model itself better. The honest answer is that a real thick, turbulent disk is a research code, and I wanted to keep a version I can check against known values, so the look is a clearly labelled layer I can switch off.

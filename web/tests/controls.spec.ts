@@ -1,8 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
 
 // headless chromium draws on a software gpu, so a full size frame takes long enough to stall the page.
-// these tests are about the panel, not the picture, so they open small and cheap (but wider than the 700 px phone layout)
-const CHEAP = 'quality=0.5&steps=500';
+// these tests are about the panel, not the picture, so they open small and cheap (but wider than the 700 px phone layout),
+// with the smooth disk, since the gas look costs the software gpu several times more per frame
+const CHEAP = 'quality=0.5&steps=500&gas=0';
 test.use({ viewport: { width: 1000, height: 500 } });
 
 // collects console errors and page crashes so every test can check the console stayed clean
@@ -104,12 +105,21 @@ test('every slider reaches its ends and every switch flips', async ({ page }) =>
     await page.getByLabel(label).uncheck();
     await expectUrl(page, { [key]: '0' });
   }
+  // the gas look opens switched off here. on is the default, so it drops out of the url, and only then can its orbiting be switched
+  await expect(page.getByLabel('Gas in orbit')).toBeDisabled();
+  await page.getByLabel('Glowing gas').check();
+  await expectUrl(page, { gas: undefined });
+  await page.getByLabel('Gas in orbit').uncheck();
+  await expectUrl(page, { motion: '0' });
+  await page.getByLabel('Glowing gas').uncheck();
+  await expectUrl(page, { gas: '0' });
   await page.getByLabel('One temperature everywhere').check();
   await expectUrl(page, { uniform: '1' });
   await page.getByLabel('Accretion disk').uncheck();
   await expectUrl(page, { disk: '0' });
   await expect(page.getByLabel('Gravitational redshift')).toBeDisabled();
   await expect(page.getByLabel('Outer edge')).toBeDisabled();
+  await expect(page.getByLabel('Glowing gas')).toBeDisabled();
 
   expect(errors).toEqual([]);
 });

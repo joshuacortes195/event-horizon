@@ -18,6 +18,16 @@ Every pixel is a light ray traced backward from the camera, step by step, throug
 - One side of the disk is brighter than the other. The disk orbits very fast, fastest at its inner edge. Gas coming toward you looks brighter and bluer (Doppler beaming) and gas going away looks dimmer and redder. On top of that, all of it loses some energy climbing out of the hole's gravity (gravitational redshift)
 - Stars near the shadow are smeared into arcs and some show up twice, once on each side of the hole
 
+### The gas look
+
+![the default view with the gas look on](docs/images/gas-default.png)
+
+The physics above gives a perfectly smooth, solid sheet, which is correct for the model and looks like modeling clay. The page opens with a gas look on top of the same ray paths: clumps and streaks that follow the orbit, soft inner and outer edges, a disk you can partly see through so the bent images behind it show up, a faint haze along the disk plane, and a film style brightness curve that keeps color in the bright side. On a GPU that can draw a full frame in under 28 ms the gas orbits, the inner rings lapping the outer ones at the real r^-1.5 rate.
+
+None of that is physics. The streaks are layered noise, not a simulation of turbulence, and the see through disk is a look, not radiative transfer. The colors and the shifts under it are still the real blackbody and the real Doppler and gravitational shifts. Turn off "Glowing gas" in the panel to get the smooth disk, which is the picture the C++ tracer is checked against pixel by pixel.
+
+![the Interstellar preset with the gas look on](docs/images/gas-interstellar.png)
+
 ## Presets
 
 | Edge on | Face on |
@@ -72,10 +82,12 @@ The `?bench` page draws each view 30 times after 5 warmups and takes the median,
 
 The early exit and the adaptive step made the shader 1.70x to 2.03x faster on the RTX 3060 at 1080p (default view 25.8 ms to 15.2 ms), and in the five views I checked pixel by pixel, not one pixel changed whether it shows sky, disk or shadow. I set myself a goal of 60 fps at default quality on my Intel Mac, and it misses: 40 fps at 640 x 360 and less at bigger sizes. My iPhone 16 clears 60 at 640 x 360 (Safari only reports whole milliseconds, so its numbers are coarser). The live page shows the measured time of the last still frame in the corner, so you can see what your own GPU does.
 
+The gas look is a second build of the same shader, so the smooth disk costs exactly what it did before. Measured on the Intel Mac's Iris Plus 655 on 2026-11-15, one still frame of the default view in a 640 x 360 and a 1280 x 720 window (the page's own corner readout, not the bench page, so these are not comparable with the table above): smooth 43.8 ms and 115.2 ms, gas 70.9 ms and 186.6 ms. So the gas costs about 1.6 times a smooth frame there, and that Mac is too slow to animate it, so it shows the gas as a still picture.
+
 ## Limits
 
 - The black hole doesn't spin (Schwarzschild, not Kerr), so the Interstellar preset is an approximation of the film, not a copy
-- The disk is infinitely thin, with no thickness, turbulence or jets, and it's colored as one blackbody per pixel
+- The disk is infinitely thin, with no thickness, real turbulence or jets, and it's colored as one blackbody per pixel. The gas look paints streaks on it with noise, it does not simulate them
 - Light travel time across the disk is ignored
 - On an integrated GPU a full resolution still frame at 1080p takes about 0.2 seconds, so the page leans on dropping the resolution while you drag
 
