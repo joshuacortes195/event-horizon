@@ -128,6 +128,17 @@ export function makePost(gl: WebGL2RenderingContext) {
     gl.deleteFramebuffer(t.fbo);
   };
 
+  // some gpus list the extension but still can't draw into a half float texture, so try a tiny one first.
+  // if it doesn't work, clean up and fall back to the shader's own curve instead of drawing a black page
+  const probe = target(1, 1);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  free(probe);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (!ok) {
+    [down, up, final].forEach((p) => gl.deleteProgram(p));
+    return null;
+  }
+
   // the traced picture at screen size, then each blur size going down (blurs) and the stacked glow coming back up (stacks)
   let scene: Target | null = null;
   let blurs: Target[] = [];

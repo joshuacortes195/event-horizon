@@ -539,3 +539,5 @@ My first version switched to the spinning tracer with a uniform (`u_spin > 0`) i
 ### Test suite
 
 C++: 42 test cases, 292 assertions (unchanged, the C++ tracer didn't change). Browser: 10 pixel views and 12 panel tests (two new: the spin slider's ends, the presets and Reset, and a link with a spin, including one past the end held at 0.99).
+
+After a review pass: 14 panel tests. Two more: the cinematic look still draws when the GPU can't draw into float textures (the glow pass is skipped and the shader does its own curve, and leaving out both the extension check and the new framebuffer check makes the frame come out black), and the cinematic look with the hole spinning, the one build no other test compiled.

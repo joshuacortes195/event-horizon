@@ -222,6 +222,34 @@ test('the cinematic look draws its glow pass with no errors, with and without th
   expect(errors).toEqual([]);
 });
 
+test('the cinematic look still draws on a gpu that cannot draw into float textures', async ({ page }) => {
+  const errors = watchErrors(page);
+  // pretend to be a phone or browser without float framebuffers, so the glow pass is skipped and the shader does its own curve
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype as any;
+    const real = proto.getExtension;
+    proto.getExtension = function (this: WebGL2RenderingContext, name: string) {
+      return name === 'EXT_color_buffer_float' ? null : real.call(this, name);
+    };
+  });
+  await page.goto('/?test&gas=1&w=160&h=90&steps=500');
+  await page.waitForFunction(() => (window as any).pixels, null, { timeout: 60_000 });
+  // the page must not go black without the glow pass
+  const lit = await page.evaluate(() => Array.from((window as any).pixels as Uint8Array).some((x, i) => i % 4 !== 3 && x > 40));
+  expect(lit).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('the cinematic look draws with the hole spinning', async ({ page }) => {
+  const errors = watchErrors(page);
+  // the cinematic and spinning build together, which no other test compiles
+  await page.goto('/?test&gas=1&w=160&h=90&steps=500&spin=0.6');
+  await page.waitForFunction(() => (window as any).pixels, null, { timeout: 60_000 });
+  const lit = await page.evaluate(() => Array.from((window as any).pixels as Uint8Array).some((x, i) => i % 4 !== 3 && x > 40));
+  expect(lit).toBe(true);
+  expect(errors).toEqual([]);
+});
+
 test('the spin slider reaches both ends, presets set or keep the spin, and reset stops it', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(`/?${CHEAP}`);
