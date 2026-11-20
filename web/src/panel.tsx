@@ -87,7 +87,7 @@ function Panel() {
 
         <section>
           <h2>Look</h2>
-          <Toggle k="gas" label="Glowing gas" hint="off shows the smooth disk the CPU tracer is checked against" view={view} disabled={noDisk} />
+          <Toggle k="gas" label="Cinematic look" hint="glowing gas, sharp stars, a soft glow and a film curve. off shows the smooth disk the CPU tracer is checked against" view={view} />
           <Toggle k="motion" label="Gas in orbit" hint="inner rings lap the outer ones, on GPUs fast enough to keep up" view={view} disabled={noDisk || !view.gas} />
           <Slider k="exposure" label="Disk brightness" step={0.1} unit=" stops" fmt={signed} view={view} />
           <Toggle k="stars" label="Starfield" hint="off shows a checkerboard sky" view={view} />

@@ -227,6 +227,10 @@ What changed while building it:
 
 The smooth disk looked like clay on the live page. Added a second build of the shader that paints the disk as streaky, partly see through gas with soft edges, a haze and a film style curve, with the gas orbiting on GPUs fast enough. It is on by default, switched by "Glowing gas" in the panel, and off in every pixel test, since the CPU tracer draws the smooth disk. The smooth build is the old shader exactly. Phase 7b (spin in the browser) is still next and has to be added to both builds.
 
+### Cinematic look (2026-11-20, outside the phases)
+
+Turned the gas look into a whole cinematic mode: a glow pass (`web/src/post.ts`, the cinematic build traces into a half float texture, then a blur chain and a film curve), a 10000 K white balance on the disk, point stars sized from the neighboring pixels' escape directions and brightened by the lensing magnification, a faint milky band, and a new opening camera (60M, 38 degrees, 6 degrees up). The panel switch is now "Cinematic look" (still `gas` in the link) and works with the disk off too. The smooth build and every pixel test are untouched, and the benchmark keeps timing the old opening camera.
+
 ## How numbers get measured
 
 Every metric goes in `results/` with the machine, browser and version, resolution, step count and build flags. No estimates.

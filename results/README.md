@@ -468,3 +468,33 @@ Fourteen broken versions, each run against the full suite: spin pointing the wro
 ### Test suite
 
 42 test cases, 292 assertions, about 8 s on the Mac.
+
+## Cinematic look (2026-11-20)
+
+The cinematic look adds a glow pass after the trace, sharp point stars, a milky band, a white balance and a new opening camera. The smooth build is the old shader exactly: run through the C preprocessor with `GAS=0`, the old and new `blackhole.frag` differ only in one constant the smooth build never reads (`GAS_GAIN`). The six CPU vs GPU views all still pass.
+
+### Frame time, Intel Mac
+
+`?bench&gas=1` (the cinematic build, at the benchmark's own views, which still use the old opening camera), Iris Plus 655, Chrome 157, headed window, median of 30 frames after 5 warmups, 4000 steps. "Before" is the old gas look at commit `5b5f00b`, "after" is two runs of the new look, the first one before I made the milky band cheaper (one noise layer for the clumps and two for the dust, instead of three each).
+
+| View | Size | Before (ms) | After, run 1 (ms) | After, run 2 (ms) |
+| --- | --- | --- | --- | --- |
+| Default | 640 x 360 | 89.1 | 89.3 | 49.3 |
+| Default | 1280 x 720 | 329.8 | 333.0 | 166.1 |
+| Default | 1920 x 1080 | 348.2 | 714.7 | 704.6 |
+| Edge on | 640 x 360 | 32.1 | 66.1 | 66.1 |
+| Edge on | 1280 x 720 | 123.3 | 259.3 | 247.0 |
+| Edge on | 1920 x 1080 | 267.5 | 299.2 | 546.5 |
+| Interstellar | 640 x 360 | 42.0 | 45.8 | 75.4 |
+| Interstellar | 1280 x 720 | 142.9 | 169.4 | 287.4 |
+| Interstellar | 1920 x 1080 | 311.9 | 335.4 | 626.6 |
+
+I can't call a winner from these. The same code moved by about 2x between runs (Default at 640 x 360 went 89.3 to 49.3 between two runs of the new look, Interstellar went the other way), which looks like the integrated GPU switching clock speeds, and the 1080p rows don't even scale with pixel count inside one run. What the table does say: on this Mac the cinematic look is a still picture either way (well over the 28 ms it needs to animate), and nothing got dramatically slower in a way that survives the noise. The smooth build, which the headline numbers use, didn't change at all.
+
+### Pictures
+
+`docs/images/gas-default.png` and `docs/images/gas-interstellar.png` (960 x 540), `docs/images/live-page.png` (1280 x 760) and `web/public/preview.png` (1200 x 630) are screenshots of the live page in Chrome on the Mac's real GPU, with the corner text and panel hidden except in the live page one.
+
+### Test suite
+
+C++: 42 test cases, 292 assertions. Browser: 6 pixel views and 10 panel tests (one new: the cinematic build draws its glow pass with no errors, with and without the disk, and the frame read back has something lit in it. Leaving out the glow pass's last step makes it fail).

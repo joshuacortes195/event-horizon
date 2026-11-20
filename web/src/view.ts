@@ -12,7 +12,7 @@ export type View = {
   beaming: boolean;
   uniform: boolean; // whole disk one temperature, the interstellar look
   stars: boolean; // starfield, or the checkerboard when off
-  gas: boolean; // the disk drawn as streaky, glowing gas. off is the smooth sheet the cpu tracer draws
+  gas: boolean; // the cinematic look: streaky glowing gas, point stars, glow and a film curve. off is the smooth sheet the cpu tracer draws
   motion: boolean; // the gas orbits when the gpu is fast enough
   exposure: number; // disk brightness in stops, 0 matches the cpu
   steps: number; // most steps a ray gets
@@ -32,9 +32,10 @@ export const LIMITS = {
   quality: [0.25, 1],
 } as const;
 
-// what the page opens with
+// what the page opens with. the camera sits far back with a narrow lens, so the disk reads as a thin ring with its far side
+// bent up over the shadow and under it, the way it's usually pictured
 export const DEFAULTS: View = {
-  r: 30, fov: 60, elev: 8, azim: 0,
+  r: 60, fov: 38, elev: 6, azim: 0,
   disk: true, outer: 20, temp: 6000,
   redshift: true, beaming: true, uniform: false,
   stars: true, gas: true, motion: true, exposure: 0, steps: 4000, quality: 1,

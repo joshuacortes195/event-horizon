@@ -1,5 +1,6 @@
 import fragSrc from './blackhole.frag?raw';
 import { getView, setView, subscribe, toUrl } from './view';
+import { makePost } from './post';
 
 // corners of a quad covering the whole screen, made from the vertex number so no buffers are needed.
 // drawn as a triangle strip, 4 vertices make the two triangles
@@ -53,14 +54,20 @@ function use(gas: boolean) {
 }
 const u = (name: string) => gl.getUniformLocation(program, name);
 
+// the glow pass for the cinematic look, made the first time it's needed. null when the gpu can't draw into float textures
+let post: ReturnType<typeof makePost> | undefined;
+
 // how long the gas has been orbiting, in seconds. it only advances on the live page, so a test frame is always the same picture
 let gasTime = 0;
 
 // sends the whole view to the shader and traces every pixel once
 function draw() {
   const v = getView();
-  // the gas look only has anything to add when there is a disk
-  use(v.gas && v.disk);
+  use(v.gas);
+  // the cinematic look traces into a float texture and gets its glow and film curve afterwards, the smooth one draws straight to the screen
+  if (v.gas && post === undefined) post = makePost(gl!);
+  const glow = v.gas && post ? post : null;
+  if (glow) glow.begin(canvas.width, canvas.height);
   gl!.viewport(0, 0, canvas.width, canvas.height);
   gl!.uniform2f(u('u_resolution'), canvas.width, canvas.height);
   gl!.uniform1f(u('u_r'), v.r);
@@ -78,7 +85,10 @@ function draw() {
   gl!.uniform1f(u('u_exposure'), 2 ** v.exposure);
   // only the gas build has a clock, the smooth one just ignores this
   gl!.uniform1f(u('u_time'), gasTime);
+  // tells the cinematic build whether the glow pass will do the film curve afterwards
+  gl!.uniform1i(u('u_post'), glow ? 1 : 0);
   gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+  if (glow) glow.finish(canvas.width, canvas.height);
 }
 
 if (testMode) {

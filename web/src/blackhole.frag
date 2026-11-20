@@ -21,6 +21,7 @@ uniform float u_exposure;   // disk brightness multiplier from the exposure slid
 // streaky gas look on top of the same ray paths. two programs, so the smooth one carries none of the gas code and runs as fast as ever
 #if GAS
 uniform float u_time;       // seconds the gas has been orbiting
+uniform bool u_post;        // true when the glow pass does the film curve, so this writes plain light into a float texture
 #endif
 
 out vec4 outColor;
@@ -36,7 +37,7 @@ const float BEND_TOL = 1e-4;
 // so only a hair thin ring at the shadow edge can come out different. it's the top of the step slider
 const int MAX_STEPS = 4000;
 // how bright the gas is drawn next to the smooth sheet. under 1 so the side coming toward the camera keeps its color instead of burning out
-const float GAS_GAIN = 0.55;
+const float GAS_GAIN = 0.45;
 
 // the pull of gravity on light, -3M h^2 x / r^5, h is the ray's angular momentum
 vec3 accel(vec3 pos, vec3 vel) {
@@ -126,13 +127,18 @@ vec3 hash33(vec3 p) {
 }
 
 #if GAS
+// one over the color of a 10000 K blackbody, green kept at 1
+const vec3 WHITE_BALANCE = vec3(1.0 / 0.877, 1.0, 1.0 / 1.436);
+
 // linear light for the disk's blackbody glow, before any screen curve. same scale as disk_color: the hottest ring with no shifts is 1
 vec3 disk_light(float temp) {
   if (u_peak <= 0.0) return vec3(0.0);
   vec3 c = u_exposure * blackbody_xyz(temp) / blackbody_xyz(u_peak).y;
   // cie xyz to linear srgb, negatives clipped since a very red glow sits outside what a screen can show
-  return max(vec3(3.2406 * c.x - 1.5372 * c.y - 0.4986 * c.z, -0.9689 * c.x + 1.8758 * c.y + 0.0415 * c.z,
-                  0.0557 * c.x - 0.2040 * c.y + 1.0570 * c.z), 0.0);
+  vec3 rgb = max(vec3(3.2406 * c.x - 1.5372 * c.y - 0.4986 * c.z, -0.9689 * c.x + 1.8758 * c.y + 0.0415 * c.z,
+                      0.0557 * c.x - 0.2040 * c.y + 1.0570 * c.z), 0.0);
+  // the camera is white balanced for 10000 K light, like film shot for a hotter light, so a 6000 K disk reads gold instead of near white
+  return rgb * WHITE_BALANCE;
 }
 
 // one cheap random number from a grid corner
@@ -175,12 +181,12 @@ float gas_density(vec3 hit, float r, float phase) {
   float ang = atan(hit.x, hit.z) + turn;
   // the angle goes in as a point on a circle, so there is no seam where it wraps
   vec3 p = vec3(cos(ang) * 2.2, sin(ang) * 2.2, r * 1.15);
-  // broad clumps and fine streaks from the same layered noise, read at two scales in one loop
+  // broad clumps, and thin rings that change fast going out and slowly going around, from the same layered noise in one loop
   float d = 0.0;
   for (int k = 0; k < 2; ++k) {
-    d += (k == 0 ? 0.55 : 0.45) * fbm(k == 0 ? p : vec3(cos(ang) * 6.0, sin(ang) * 6.0, r * 3.4) + 31.0);
+    d += 0.5 * fbm(k == 0 ? p : vec3(cos(ang) * 1.6, sin(ang) * 1.6, r * 7.5) + 31.0);
   }
-  return 1.6 * smoothstep(0.22, 0.78, d);
+  return 1.6 * smoothstep(0.3, 0.74, d);
 }
 
 // film style curve: keeps color in the mid tones and rolls the bright side off to white, so hot gas glows instead of going flat
@@ -192,6 +198,52 @@ vec3 film(vec3 c) {
   c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
   c = clamp(c, 0.0, 1.0);
   return mix(12.92 * c, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+
+// star colors from cool red to hot blue white, most of them in the middle like real stars
+vec3 star_tint(float t) {
+  return t < 0.25 ? vec3(1.0, 0.62, 0.38) : t < 0.6 ? vec3(1.0, 0.86, 0.68) : t < 0.88 ? vec3(0.95, 0.95, 1.0) : vec3(0.68, 0.8, 1.0);
+}
+
+// stars as sharp points. jx and jy are how far across the sky one pixel step reaches, so each star is drawn about a pixel wide
+// wherever it lands, and mag (how much the hole magnifies that patch of sky) makes lensed stars brighter instead of bigger
+vec3 point_stars(vec3 dir, vec3 jx, vec3 jy, float mag, float band) {
+  vec3 col = vec3(0.0);
+  // works out the pixel offset of a sky offset by undoing the jx, jy step, set up once for all layers
+  float xx = dot(jx, jx), xy = dot(jx, jy), yy = dot(jy, jy);
+  float inv = 1.0 / max(xx * yy - xy * xy, 1e-30);
+  for (int layer = 0; layer < 3; ++layer) {
+    // three layers: lots of faint stars, fewer medium ones, a few bright ones
+    float scale = layer == 0 ? 260.0 : layer == 1 ? 110.0 : 40.0;
+    vec3 cell = floor(dir * scale);
+    vec3 h = hash33(cell + 53.0 * float(layer) + 7.0);
+    // the faint layer gets crowded inside the milky band, like the far stars of a galaxy seen edge on
+    if (h.x > (layer == 0 ? 0.22 + 0.7 * band : 0.3)) continue;
+    vec3 star = normalize((cell + 0.25 + 0.5 * hash33(cell + 13.0 + float(layer))) / scale);
+    vec3 off = star - dir;
+    float a = (yy * dot(jx, off) - xy * dot(jy, off)) * inv;
+    float b = (xx * dot(jy, off) - xy * dot(jx, off)) * inv;
+    // brightness spread over a wide range, the few brightest are what the glow pass turns into flares
+    float flux = (layer == 0 ? 0.25 : layer == 1 ? 0.8 : 6.0) * pow(h.y, 3.0);
+    col += flux * exp(-1.6 * (a * a + b * b)) * star_tint(h.z);
+  }
+  return col * mag;
+}
+
+// how deep into the milky band a sky direction is, 1 in the middle. the band is a great circle tilted against the disk,
+// passing behind the hole as seen from the opening view
+float band_weight(vec3 dir) {
+  float across = dot(dir, normalize(vec3(0.42, 0.9, 0.12)));
+  return exp(-across * across / 0.02);
+}
+
+// a faint band of milky light across the sky, with darker dust lanes. it's spread out, so the hole visibly bends it
+vec3 milky_band(vec3 dir, float band) {
+  if (band < 0.01) return vec3(0.0);
+  // clumpy glow and dust from the same noise used for the gas, one layer each since the sky covers most of the screen
+  float clumps = 1.15 * value_noise(dir * 5.0 + 3.0);
+  float dust = smoothstep(0.42, 0.75, 0.6 * value_noise(dir * 9.0 + 9.0) + 0.4 * value_noise(dir * 23.0));
+  return band * (0.2 + clumps) * (1.0 - 0.85 * dust) * vec3(0.03, 0.03, 0.033);
 }
 
 #endif
@@ -258,6 +310,9 @@ void main() {
   float cycle = u_time / 24.0;
   float phase_a = fract(cycle), phase_b = fract(cycle + 0.5);
   float blend_b = abs(2.0 * phase_a - 1.0);
+  // where an escaping ray points, zero if it never escaped, and how much of the sky gets through the gas in front of it
+  vec3 sky_dir = vec3(0.0);
+  float sky_through = 0.0;
 #endif
   for (int i = 0; i < MAX_STEPS; ++i) {
     // out of steps from the slider, counts as falling in
@@ -269,10 +324,12 @@ void main() {
     float r2 = r * r;
     if (dot(pos, vel) > 0.0 && (r > ESCAPE_R || (r > u_outer && leftover_bend < BEND_TOL * r2 * r2))) {
       vec3 dir = normalize(vel);
+#if !GAS
       color = u_stars ? star_sky(dir) : checker_sky(dir);
-#if GAS
-      // whatever sky is left after the gas in front of it
-      light += through * color;
+#else
+      // the sky is painted after the loop, where the gpu can compare neighbor pixels to size the stars. keep where it points and how much gets through
+      sky_dir = dir;
+      sky_through = through;
 #endif
       break;
     }
@@ -319,7 +376,26 @@ void main() {
 #endif
   }
 #if GAS
-  outColor = vec4(film(light), 1.0);
+  // the sky this ray landed on. every pixel gets here, so the neighbor differences below are well defined
+  float escaped = sky_through > 0.0 ? 1.0 : 0.0;
+  vec3 jx = dFdx(sky_dir), jy = dFdy(sky_dir);
+  float mixed = fwidth(escaped);
+  if (escaped > 0.0) {
+    if (u_stars) {
+      // sky covered by one pixel with no hole in the way, and with it. stars only go where the neighbors escaped too, so the step is a real one
+      float px = 2.0 * tan(u_fov / 2.0) / u_resolution.x;
+      float area = length(cross(jx, jy));
+      bool clean = mixed == 0.0 && max(length(jx), length(jy)) < 0.2 && area > 0.0;
+      float mag = clean ? min(px * px / area, 40.0) : 0.0;
+      float band = band_weight(sky_dir);
+      light += sky_through * (milky_band(sky_dir, band) + (clean ? point_stars(sky_dir, jx, jy, mag, band) : vec3(0.0)));
+    } else {
+      light += sky_through * checker_sky(sky_dir);
+    }
+  }
+  // the float texture has an upper limit, and nothing needs to be brighter than this
+  light = min(light, vec3(200.0));
+  outColor = vec4(u_post ? light : film(light), 1.0);
 #else
   outColor = vec4(color, 1.0);
 #endif

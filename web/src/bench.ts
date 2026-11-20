@@ -1,7 +1,10 @@
 import { DEFAULTS, PRESETS, setView, type View } from './view';
 
+// the camera the page opened with before the cinematic default, kept as the benchmark's default view so new runs line up with the numbers already written down
+const OLD_DEFAULT: Partial<View> = { r: 30, fov: 60, elev: 8, azim: 0 };
+
 // the views, sizes and step counts every benchmark run goes through, same list on every machine
-const VIEWS: Record<string, Partial<View>> = { Default: DEFAULTS, 'Edge on': PRESETS['Edge on'], Interstellar: PRESETS.Interstellar };
+const VIEWS: Record<string, Partial<View>> = { Default: OLD_DEFAULT, 'Edge on': PRESETS['Edge on'], Interstellar: PRESETS.Interstellar };
 const SIZES = [[640, 360], [1280, 720], [1920, 1080]];
 const STEPS = [500, 1000, 4000];
 const WARMUP = 5;

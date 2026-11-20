@@ -18,15 +18,21 @@ Every pixel is a light ray traced backward from the camera, step by step, throug
 - One side of the disk is brighter than the other. The disk orbits very fast, fastest at its inner edge. Gas coming toward you looks brighter and bluer (Doppler beaming) and gas going away looks dimmer and redder. On top of that, all of it loses some energy climbing out of the hole's gravity (gravitational redshift)
 - Stars near the shadow are smeared into arcs and some show up twice, once on each side of the hole
 
-### The gas look
+### The cinematic look
 
-![the default view with the gas look on](docs/images/gas-default.png)
+![the default view with the cinematic look on](docs/images/gas-default.png)
 
-The physics above gives a perfectly smooth, solid sheet, which is correct for the model and looks like modeling clay. The page opens with a gas look on top of the same ray paths: clumps and streaks that follow the orbit, soft inner and outer edges, a disk you can partly see through so the bent images behind it show up, a faint haze along the disk plane, and a film style brightness curve that keeps color in the bright side. On a GPU that can draw a full frame in under 28 ms the gas orbits, the inner rings lapping the outer ones at the real r^-1.5 rate.
+The physics above gives a perfectly smooth, solid sheet, which is correct for the model and looks like modeling clay. The page opens in a cinematic look on top of the same ray paths:
 
-None of that is physics. The streaks are layered noise, not a simulation of turbulence, and the see through disk is a look, not radiative transfer. The colors and the shifts under it are still the real blackbody and the real Doppler and gravitational shifts. Turn off "Glowing gas" in the panel to get the smooth disk, which is the picture the C++ tracer is checked against pixel by pixel.
+- the disk as gas: thin streaks that follow the orbit, soft edges, a disk you can partly see through so the bent images behind it show up, and a faint haze along the disk plane. On a GPU that can draw a full frame in under 28 ms the gas orbits, the inner rings lapping the outer ones at the real r^-1.5 rate
+- a glow pass: the picture is traced into a float texture, blurred at up to 7 sizes and laid back over itself, so the hot side of the disk and the brightest stars get a soft halo, with a faint colored fringe like a real lens
+- a camera white balanced for 10000 K light, so a 6000 K disk reads gold, then a film style curve and slightly darker corners
+- stars drawn as sharp points with a range of colors and brightness, made brighter (not bigger) where the hole magnifies the sky, and a faint milky band that the hole bends into arcs
+- a camera that opens farther back (60M, 38 degree lens, 6 degrees above the disk), so the disk reads as a thin ring with its back bent up over the shadow and its underside bent below it
 
-![the Interstellar preset with the gas look on](docs/images/gas-interstellar.png)
+None of that is physics. The streaks are layered noise, not a simulation of turbulence, the see through disk is a look, not radiative transfer, and the glow, fringe, white balance and curve are what a camera would do, not the black hole. The colors and the shifts under it are still the real blackbody and the real Doppler and gravitational shifts, and the star brightening is the real lensing magnification. Turn off "Cinematic look" in the panel to get the smooth disk, which is the picture the C++ tracer is checked against pixel by pixel. More on each piece in [my physics notes](docs/physics-notes.md).
+
+![the Interstellar preset with the cinematic look on](docs/images/gas-interstellar.png)
 
 ## Presets
 
@@ -87,7 +93,7 @@ The gas look is a second build of the same shader, so the smooth disk costs exac
 ## Limits
 
 - The black hole doesn't spin (Schwarzschild, not Kerr), so the Interstellar preset is an approximation of the film, not a copy
-- The disk is infinitely thin, with no thickness, real turbulence or jets, and it's colored as one blackbody per pixel. The gas look paints streaks on it with noise, it does not simulate them
+- The disk is infinitely thin, with no thickness, real turbulence or jets, and it's colored as one blackbody per pixel. The cinematic look paints streaks on it with noise, it does not simulate them, and its glow and white balance are camera choices
 - Light travel time across the disk is ignored
 - On an integrated GPU a full resolution still frame at 1080p takes about 0.2 seconds, so the page leans on dropping the resolution while you drag
 

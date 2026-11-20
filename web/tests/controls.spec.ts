@@ -62,7 +62,7 @@ test('the preset matching the view lights up, and reset goes back to the default
 
   // reset: camera and disk back to the defaults, the cheap quality settings stay
   await page.getByRole('button', { name: 'Reset' }).click();
-  await expect(page.getByLabel('Distance')).toHaveValue('30');
+  await expect(page.getByLabel('Distance')).toHaveValue('60');
   await expect(page.getByLabel('Doppler beaming')).toBeChecked();
   await expectUrl(page, { r: undefined, temp: undefined, quality: '0.5', steps: '500' });
 
@@ -107,11 +107,11 @@ test('every slider reaches its ends and every switch flips', async ({ page }) =>
   }
   // the gas look opens switched off here. on is the default, so it drops out of the url, and only then can its orbiting be switched
   await expect(page.getByLabel('Gas in orbit')).toBeDisabled();
-  await page.getByLabel('Glowing gas').check();
+  await page.getByLabel('Cinematic look').check();
   await expectUrl(page, { gas: undefined });
   await page.getByLabel('Gas in orbit').uncheck();
   await expectUrl(page, { motion: '0' });
-  await page.getByLabel('Glowing gas').uncheck();
+  await page.getByLabel('Cinematic look').uncheck();
   await expectUrl(page, { gas: '0' });
   await page.getByLabel('One temperature everywhere').check();
   await expectUrl(page, { uniform: '1' });
@@ -119,7 +119,9 @@ test('every slider reaches its ends and every switch flips', async ({ page }) =>
   await expectUrl(page, { disk: '0' });
   await expect(page.getByLabel('Gravitational redshift')).toBeDisabled();
   await expect(page.getByLabel('Outer edge')).toBeDisabled();
-  await expect(page.getByLabel('Glowing gas')).toBeDisabled();
+  // the cinematic look also changes the sky, so it stays switchable with no disk, only the orbiting goes gray
+  await expect(page.getByLabel('Cinematic look')).toBeEnabled();
+  await expect(page.getByLabel('Gas in orbit')).toBeDisabled();
 
   expect(errors).toEqual([]);
 });
@@ -152,8 +154,8 @@ test('a messy link falls back to sensible values', async ({ page }) => {
   const errors = watchErrors(page);
   // blank values keep the defaults, an angle past 180 wraps around, a 0K disk is no disk
   await page.goto(`/?${CHEAP}&fov=&r=abc&azim=270&temp=0&disk=1`);
-  await expect(page.getByLabel('Field of view')).toHaveValue('60');
-  await expect(page.getByLabel('Distance')).toHaveValue('30');
+  await expect(page.getByLabel('Field of view')).toHaveValue('38');
+  await expect(page.getByLabel('Distance')).toHaveValue('60');
   await expect(page.getByLabel('Around the hole')).toHaveValue('-90');
   await expect(page.getByLabel('Accretion disk')).not.toBeChecked();
   expect(errors).toEqual([]);
@@ -204,5 +206,18 @@ test('on a phone the panel starts as a closed sheet and opens', async ({ page })
   await expect(page.getByLabel('Distance')).toBeHidden();
   await handle.click();
   await expect(page.getByLabel('Distance')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the cinematic look draws its glow pass with no errors, with and without the disk', async ({ page }) => {
+  const errors = watchErrors(page);
+  for (const extra of ['', '&disk=0']) {
+    // a tiny test frame with the cinematic look forced on, the page puts the finished pixels on window.pixels
+    await page.goto(`/?test&gas=1&w=160&h=90&steps=500${extra}`);
+    await page.waitForFunction(() => (window as any).pixels, null, { timeout: 60_000 });
+    // the glow pass ends on the canvas, so the frame read back has to have something lit in it
+    const lit = await page.evaluate(() => Array.from((window as any).pixels as Uint8Array).some((x, i) => i % 4 !== 3 && x > 40));
+    expect(lit).toBe(true);
+  }
   expect(errors).toEqual([]);
 });
