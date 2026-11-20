@@ -26,6 +26,12 @@ const VIEWS = [
   { name: 'near edge on physical disk, swung around', w: 320, h: 180, r: 50, fov: 50, elev: 2, outer: 20, temp: 6000, look: 'physical', azim: 40 },
   // biggest disk the slider allows seen nearly edge on, where rays the shader stops early could still cross the far edge
   { name: 'widest disk nearly edge on', w: 320, h: 180, r: 40, fov: 120, elev: 0.5, outer: 60, temp: 6000, look: 'physical' },
+  // a spinning hole, which runs a whole different ray tracer in both. the lopsided shadow on the checkerboard,
+  // a physical disk at the interstellar spin, and one at 0.9 face on where the disk reaches far inside 6M
+  { name: 'spinning shadow, a = 0.9', w: 320, h: 180, r: 15, fov: 60, elev: 0, outer: 0, temp: 0, look: 'flat', spin: 0.9 },
+  { name: 'physical disk, a = 0.6', w: 320, h: 180, r: 30, fov: 60, elev: 10, outer: 20, temp: 6000, look: 'physical', spin: 0.6 },
+  { name: 'face on physical disk, a = 0.9', w: 320, h: 180, r: 30, fov: 60, elev: 90, outer: 20, temp: 6000, look: 'physical', spin: 0.9 },
+  { name: 'near edge on physical disk, a = 0.99, swung around', w: 320, h: 180, r: 50, fov: 50, elev: 2, outer: 20, temp: 6000, look: 'physical', spin: 0.99, azim: 40 },
 ];
 
 for (const v of VIEWS) {
@@ -38,7 +44,8 @@ for (const v of VIEWS) {
     // render the view on the cpu
     const dir = mkdtempSync(join(tmpdir(), 'eh-'));
     const png = join(dir, 'cpu.png');
-    const args = [v.w, v.h, v.r, v.fov, v.elev, v.outer, v.temp, v.look].map(String);
+    // spin goes last, only when the view has one, so the old views run exactly the old way
+    const args = [v.w, v.h, v.r, v.fov, v.elev, v.outer, v.temp, v.look, ...('spin' in v ? [v.spin] : [])].map(String);
     execFileSync(RENDER, [png, ...args]);
     const cpuPng = readFileSync(png).toString('base64');
     // clean up the temp folder once the png is read

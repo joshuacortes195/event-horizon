@@ -28,7 +28,7 @@ test('presets set the camera and the disk, and the url follows', async ({ page }
 
   // interstellar: the film team's camera, one temperature, no shifts
   await page.getByRole('button', { name: 'Interstellar' }).click();
-  await expectUrl(page, { r: '74.1', fov: '40', elev: '3.44', temp: '4500', redshift: '0', beaming: '0', uniform: '1' });
+  await expectUrl(page, { r: '74.1', fov: '40', elev: '3.44', spin: '0.6', temp: '4500', redshift: '0', beaming: '0', uniform: '1' });
   await expect(page.getByLabel('Doppler beaming')).not.toBeChecked();
 
   // edge on and face on put the physics back on
@@ -219,5 +219,40 @@ test('the cinematic look draws its glow pass with no errors, with and without th
     const lit = await page.evaluate(() => Array.from((window as any).pixels as Uint8Array).some((x, i) => i % 4 !== 3 && x > 40));
     expect(lit).toBe(true);
   }
+  expect(errors).toEqual([]);
+});
+
+test('the spin slider reaches both ends, presets set or keep the spin, and reset stops it', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(`/?${CHEAP}`);
+  const spin = page.getByRole('slider', { name: /^Spin / });
+  await expect(spin).toHaveValue('0');
+
+  // the top of the slider, then back to not spinning, which is the default so it drops out of the url
+  await spin.focus();
+  await spin.press('End');
+  await expectUrl(page, { spin: '0.99' });
+  await spin.press('Home');
+  await expectUrl(page, { spin: undefined });
+
+  // interstellar spins at 0.6 like the film's hole, edge on keeps whatever spin is set
+  await page.getByRole('button', { name: 'Interstellar' }).click();
+  await expect(spin).toHaveValue('0.6');
+  await page.getByRole('button', { name: 'Edge on' }).click();
+  await expectUrl(page, { spin: '0.6', elev: '2' });
+
+  // reset goes back to a hole that doesn't spin
+  await page.getByRole('button', { name: 'Reset' }).click();
+  await expect(spin).toHaveValue('0');
+  await expectUrl(page, { spin: undefined });
+  expect(errors).toEqual([]);
+});
+
+test('a link with a spin opens it in the panel, and a spin past the end is held at 0.99', async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(`/?${CHEAP}&spin=0.35`);
+  await expect(page.getByRole('slider', { name: /^Spin / })).toHaveValue('0.35');
+  await page.goto(`/?${CHEAP}&spin=4`);
+  await expect(page.getByRole('slider', { name: /^Spin / })).toHaveValue('0.99');
   expect(errors).toEqual([]);
 });

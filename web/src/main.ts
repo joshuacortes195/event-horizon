@@ -33,26 +33,38 @@ function compile(type: number, src: string) {
   return shader;
 }
 
-// links the quad and one build of the black hole shader into a program. the shader is built two ways from the same file:
-// the smooth disk, and the glowing gas look, which carries a lot more code
-function link(gas: boolean) {
+// links the quad and one build of the black hole shader into a program. the shader is built up to four ways from the same file:
+// the smooth disk or the glowing gas look, each with the plain or the spinning hole's ray tracer
+function link(gas: boolean, spin: boolean) {
   const built = gl!.createProgram();
   gl!.attachShader(built, compile(gl!.VERTEX_SHADER, vertSrc));
   // the switch goes in right after the version line, which has to stay first
-  gl!.attachShader(built, compile(gl!.FRAGMENT_SHADER, fragSrc.replace('\n', `\n#define GAS ${gas ? 1 : 0}\n`)));
+  gl!.attachShader(built, compile(gl!.FRAGMENT_SHADER, fragSrc.replace('\n', `\n#define GAS ${gas ? 1 : 0}\n#define SPIN ${spin ? 1 : 0}\n`)));
   gl!.linkProgram(built);
   if (!gl!.getProgramParameter(built, gl!.LINK_STATUS)) throw new Error(gl!.getProgramInfoLog(built) ?? 'link failed');
   return built;
 }
 
-// each build is only made the first time it is needed, so a page that never shows the gas never pays for compiling it
-const programs: { smooth?: WebGLProgram; gas?: WebGLProgram } = {};
+// each build is only made the first time it is needed, so a page that never shows the gas or the spin never pays for compiling it
+const programs = new Map<string, WebGLProgram>();
 let program: WebGLProgram;
-function use(gas: boolean) {
-  program = gas ? (programs.gas ??= link(true)) : (programs.smooth ??= link(false));
+function use(gas: boolean, spin: boolean) {
+  const key = `${gas}${spin}`;
+  if (!programs.has(key)) programs.set(key, link(gas, spin));
+  program = programs.get(key)!;
   gl!.useProgram(program);
 }
 const u = (name: string) => gl.getUniformLocation(program, name);
+
+// outer horizon of a hole with spin a, 1 + sqrt(1 - a^2)
+const horizonR = (a: number) => 1 + Math.sqrt(1 - a * a);
+
+// innermost stable orbit for gas going the same way the hole spins (bardeen, press and teukolsky 1972), 6 at a = 0
+function iscoR(a: number) {
+  const z1 = 1 + Math.cbrt(1 - a * a) * (Math.cbrt(1 + a) + Math.cbrt(1 - a));
+  const z2 = Math.sqrt(3 * a * a + z1 * z1);
+  return 3 + z2 - Math.sqrt((3 - z1) * (3 + z1 + 2 * z2));
+}
 
 // the glow pass for the cinematic look, made the first time it's needed. null when the gpu can't draw into float textures
 let post: ReturnType<typeof makePost> | undefined;
@@ -63,7 +75,7 @@ let gasTime = 0;
 // sends the whole view to the shader and traces every pixel once
 function draw() {
   const v = getView();
-  use(v.gas);
+  use(v.gas, v.spin > 0);
   // the cinematic look traces into a float texture and gets its glow and film curve afterwards, the smooth one draws straight to the screen
   if (v.gas && post === undefined) post = makePost(gl!);
   const glow = v.gas && post ? post : null;
@@ -74,6 +86,10 @@ function draw() {
   gl!.uniform1f(u('u_fov'), (v.fov * Math.PI) / 180);
   gl!.uniform1f(u('u_elev'), (v.elev * Math.PI) / 180);
   gl!.uniform1f(u('u_azim'), (v.azim * Math.PI) / 180);
+  // the spin, plus its horizon and inner disk edge so the shader doesn't work them out for every pixel
+  gl!.uniform1f(u('u_spin'), v.spin);
+  gl!.uniform1f(u('u_horizon'), horizonR(v.spin));
+  gl!.uniform1f(u('u_isco'), iscoR(v.spin));
   gl!.uniform1f(u('u_outer'), v.disk ? v.outer : 0);
   gl!.uniform1f(u('u_peak'), v.temp);
   gl!.uniform1i(u('u_gravity'), v.redshift ? 1 : 0);

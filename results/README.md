@@ -498,3 +498,44 @@ I can't call a winner from these. The same code moved by about 2x between runs (
 ### Test suite
 
 C++: 42 test cases, 292 assertions. Browser: 6 pixel views and 10 panel tests (one new: the cinematic build draws its glow pass with no errors, with and without the disk, and the frame read back has something lit in it. Leaving out the glow pass's last step makes it fail).
+
+## Phase 7b: spin in the browser (2026-11-20)
+
+### CPU vs GPU pixel test with spin
+
+Four new views, 320 x 180, the CPU side is `build/render` with spin as the 11th argument. Headless Chromium (SwiftShader) on the Intel Mac.
+
+| View | Wrong pixels | Mean channel diff |
+| --- | --- | --- |
+| spinning shadow, a = 0.9 (checkerboard, r 15, edge on) | 4 of 57600 (0.007%) | 0.009 |
+| physical disk, a = 0.6 (r 30, fov 60, 10 deg up) | 41 of 57600 (0.071%) | 0.098 |
+| face on physical disk, a = 0.9 | 0 of 57600 (0.000%) | 0.000 |
+| near edge on physical disk, a = 0.99, swung 40 deg | 5 of 57600 (0.009%) | 0.014 |
+
+No new thresholds, the old ones (0.2% wrong, mean 0.3) hold. The six old views at spin 0 come out byte for byte the same as before the spin code went in: I rendered each with the old and new shader in the same headless Chromium and compared hashes of the pixels (plus one starfield view).
+
+The early exit: with the old non-spinning leftover bend rule, the spinning shadow view got 112 of 57600 wrong (0.194%, right under the limit). With no early exit at all it got 4, and with the spin rule I use now (4 (b + a) / r^2 under 1e-4 rad) it also gets 4. Between the old rule and the spin rule, the a = 0.99 view went from 47 wrong to 5, the a = 0.6 disk from 46 to 41, and the face on view stayed at 0.
+
+### What the spin pixel views catch
+
+Four broken versions of the shader, each run against the four spin views: spin pointing the wrong way in the field (3 of 4 views fail), the disk hit measured as plain distance instead of Kerr-Schild r (3 fail), the non-spinning redshift used with spin (3 fail: 1.1%, 14.5% and 2.0% of pixels wrong), and the old early exit rule (all 4 pass, at 0.194% on the shadow view, so the test can't prove the spin early exit is there).
+
+### Frame time, Intel Mac
+
+`?bench`, smooth disk, Iris Plus 655, Chrome 157, headed, median of 30 frames after 5 warmups. All rows from one run, so they compare with each other. The Interstellar row is the same camera with the spin held at 0. Step count made no difference (500, 1000 and 4000 within a few percent), 4000 shown.
+
+| View | 640 x 360 | 1280 x 720 | 1920 x 1080 |
+| --- | --- | --- | --- |
+| Default (old opening camera) | 29.7 ms | 92.8 ms | 198.6 ms |
+| Edge on | 34.8 ms | 114.5 ms | 246.9 ms |
+| Edge on, spin 0.9 | 103.4 ms | 385.3 ms | 855.8 ms |
+| Interstellar, spin 0 | 36.9 ms | 126.3 ms | 269.9 ms |
+| Interstellar, spin 0.6 | 112.3 ms | 420.0 ms | 927.6 ms |
+
+Spin costs about 3 to 3.5 times a non-spinning frame here (3.0x at 640 x 360, 3.4 to 3.5x at 1080p). The spin slider starts at 0, so the page opens at the old speed.
+
+My first version switched to the spinning tracer with a uniform (`u_spin > 0`) instead of a compile switch. In a run with that version the non-spinning rows were slower (Default 33.7 ms, Edge on 38.5 ms, Interstellar 42.9 ms at 640 x 360) and the spin rows about the same (114.7 and 105.4 ms). Given how much this Mac swings between runs I only trust the software GPU number for that change (see physics-notes), but both point the same way.
+
+### Test suite
+
+C++: 42 test cases, 292 assertions (unchanged, the C++ tracer didn't change). Browser: 10 pixel views and 12 panel tests (two new: the spin slider's ends, the presets and Reset, and a link with a spin, including one past the end held at 0.99).

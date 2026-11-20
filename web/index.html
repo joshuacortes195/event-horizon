@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Event Horizon</title>
-    <meta name="description" content="A real-time black hole renderer. Light bends around a non-spinning black hole, traced live on your GPU with WebGL2." />
+    <meta name="description" content="A real-time black hole renderer. Light bends around a black hole, spinning or not, traced live on your GPU with WebGL2." />
     <meta name="theme-color" content="#000000" />
     <!-- what a shared link shows: title, one line and a picture of the default view -->
     <meta property="og:title" content="Event Horizon" />
-    <meta property="og:description" content="A real-time black hole renderer. Light bends around a non-spinning black hole, traced live on your GPU with WebGL2." />
+    <meta property="og:description" content="A real-time black hole renderer. Light bends around a black hole, spinning or not, traced live on your GPU with WebGL2." />
     <meta property="og:image" content="https://joshuacortes195.github.io/event-horizon/preview.png" />
     <meta property="og:url" content="https://joshuacortes195.github.io/event-horizon/" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -85,6 +85,8 @@
       .toggle { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: baseline; margin-bottom: 7px; cursor: pointer; }
       .toggle input { accent-color: var(--accent); margin: 0; align-self: center; }
       .toggle .hint { grid-column: 2; font-size: 11.5px; color: var(--muted); }
+      /* gray line of help under a slider */
+      .panel .note { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); }
       .toggle.off, .row.off { opacity: 0.4; cursor: default; }
 
       /* the three preset buttons in a row, the one matching the view is lit up */
@@ -114,7 +116,7 @@
     <!-- only shown on the live page, the test and bench pages leave it hidden -->
     <header class="intro" hidden>
       <h1>Event Horizon</h1>
-      <p class="what">Light bending around a non-spinning black hole, traced live on your GPU.</p>
+      <p class="what">Light bending around a black hole, spinning or not, traced live on your GPU.</p>
       <p class="how"><span class="mouse-only">Drag to orbit, scroll to zoom</span><span class="touch-only">Drag to orbit, pinch to zoom</span></p>
       <p class="stats" id="stats"></p>
       <p><a href="https://github.com/joshuacortes195/event-horizon">How it works and the code</a></p>

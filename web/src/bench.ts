@@ -4,7 +4,14 @@ import { DEFAULTS, PRESETS, setView, type View } from './view';
 const OLD_DEFAULT: Partial<View> = { r: 30, fov: 60, elev: 8, azim: 0 };
 
 // the views, sizes and step counts every benchmark run goes through, same list on every machine
-const VIEWS: Record<string, Partial<View>> = { Default: OLD_DEFAULT, 'Edge on': PRESETS['Edge on'], Interstellar: PRESETS.Interstellar };
+// the interstellar row stays non spinning like before, the spinning rows run the kerr tracer
+const VIEWS: Record<string, Partial<View>> = {
+  Default: OLD_DEFAULT,
+  'Edge on': PRESETS['Edge on'],
+  Interstellar: { ...PRESETS.Interstellar, spin: 0 },
+  'Interstellar, spin 0.6': PRESETS.Interstellar,
+  'Edge on, spin 0.9': { ...PRESETS['Edge on'], spin: 0.9 },
+};
 const SIZES = [[640, 360], [1280, 720], [1920, 1080]];
 const STEPS = [500, 1000, 4000];
 const WARMUP = 5;

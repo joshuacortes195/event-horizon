@@ -76,6 +76,12 @@ function Panel() {
         </section>
 
         <section>
+          <h2>Black hole</h2>
+          <Slider k="spin" label="Spin" step={0.01} unit="" fmt={(x) => x.toFixed(2)} view={view} />
+          <p className="note">0 is still, 0.99 is close to the fastest a black hole can spin. The disk orbits the same way it spins</p>
+        </section>
+
+        <section>
           <h2>Disk</h2>
           <Toggle k="disk" label="Accretion disk" view={view} />
           <Slider k="outer" label="Outer edge" step={1} unit=" M" fmt={(x) => x.toFixed(0)} view={view} disabled={noDisk} />

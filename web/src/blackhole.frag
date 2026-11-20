@@ -17,8 +17,12 @@ uniform bool u_uniform;     // whole disk one temperature (the interstellar look
 uniform bool u_stars;       // starfield sky instead of the checkerboard
 uniform int u_steps;        // most steps a ray gets, the step count slider, never above MAX_STEPS
 uniform float u_exposure;   // disk brightness multiplier from the exposure slider, 1 matches the cpu
-// this file is compiled twice. GAS 0 is the smooth disk, the exact picture the cpu tracer draws. GAS 1 adds the glowing,
-// streaky gas look on top of the same ray paths. two programs, so the smooth one carries none of the gas code and runs as fast as ever
+uniform float u_spin;       // the hole's spin a, 0 to 0.99, only read by the SPIN 1 build
+uniform float u_horizon;    // outer horizon radius for that spin, worked out on the cpu
+uniform float u_isco;       // inner disk edge for that spin, worked out on the cpu
+// this file is compiled up to four ways. GAS 0 is the smooth disk, the exact picture the cpu tracer draws. GAS 1 adds the glowing,
+// streaky gas look on top of the same ray paths. SPIN 1 swaps in the spinning hole's ray tracer, SPIN 0 is the old one.
+// separate programs, so the smooth, non spinning one carries none of the extra code and runs as fast as ever
 #if GAS
 uniform float u_time;       // seconds the gas has been orbiting
 uniform bool u_post;        // true when the glow pass does the film curve, so this writes plain light into a float texture
@@ -92,8 +96,117 @@ vec3 blackbody_xyz(float temp) {
   return xyz;
 }
 
+// ---- spinning hole (kerr). same math as core/kerr.cpp: cartesian kerr-schild, spin axis +y, rays traced around spin -a ----
+
+// the kerr-schild radius r of a point, a bit under the plain distance near the disk plane when the hole spins
+float kerr_radius(vec3 pos) {
+  float a2 = u_spin * u_spin;
+  float k = 0.5 * (dot(pos, pos) - a2);
+  return sqrt(k + sqrt(k * k + a2 * pos.y * pos.y));
+}
+
+// how space is bent at pos: r, the strength f, the infall direction l, and the slopes of r and f
+void kerr_field(vec3 pos, out float r, out float f, out vec3 l, out vec3 dr, out vec3 df) {
+  float a2 = u_spin * u_spin, y = pos.y;
+  float k = 0.5 * (dot(pos, pos) - a2), d = sqrt(k * k + a2 * y * y);
+  float r2 = k + d;
+  r = sqrt(r2);
+  // how r changes when x, y or z move
+  dr = vec3(r * pos.x, y * (r2 + a2) / r, r * pos.z) / (2.0 * d);
+  // how strongly space is curved here, 2r / (r^2 + a^2 cos^2 theta)
+  float sig = r2 * r2 + a2 * y * y;
+  f = 2.0 * r2 * r / sig;
+  vec3 dsig = (4.0 * r2 * r) * dr + vec3(0.0, 2.0 * a2 * y, 0.0);
+  df = f * ((3.0 / r) * dr - dsig / sig);
+  // the direction light falls in along, swirled around the spin axis. traced backward, so the spin is flipped
+  float s = -u_spin, q = r2 + a2;
+  l = vec3((r * pos.x - s * pos.z) / q, y / r, (r * pos.z + s * pos.x) / q);
+}
+
+// how fast the ray's position and momentum change, hamilton's equations
+void kerr_derivs(vec3 x, vec3 p, out vec3 dx, out vec3 dp) {
+  float r, f;
+  vec3 l, dr, df;
+  kerr_field(x, r, f, l, dr, df);
+  float s = -u_spin, q = r * r + u_spin * u_spin;
+  float w = 1.0 + dot(l, p);
+  // slopes of l . p in x, y, z, the swirled part then the y / r part
+  float m = x.x * p.x + x.z * p.z, n = x.x * p.z - x.z * p.x, num = r * m + s * n;
+  vec3 dnum = m * dr + vec3(r * p.x + s * p.z, 0.0, r * p.z - s * p.x);
+  vec3 dlp = dnum / q - (2.0 * r * num / (q * q)) * dr;
+  dlp += (p.y / (r * r)) * (vec3(0.0, r, 0.0) - x.y * dr);
+  dx = p - (f * w) * l;
+  dp = (0.5 * w * w) * df + (f * w) * dlp;
+}
+
+// one rk4 step of a ray around the spinning hole, on position and momentum
+void kerr_rk4(inout vec3 pos, inout vec3 p, float dl) {
+  vec3 x1, p1, x2, p2, x3, p3, x4, p4;
+  kerr_derivs(pos, p, x1, p1);
+  kerr_derivs(pos + 0.5 * dl * x1, p + 0.5 * dl * p1, x2, p2);
+  kerr_derivs(pos + 0.5 * dl * x2, p + 0.5 * dl * p2, x3, p3);
+  kerr_derivs(pos + dl * x3, p + dl * p3, x4, p4);
+  pos += (dl / 6.0) * (x1 + 2.0 * x2 + 2.0 * x3 + x4);
+  p += (dl / 6.0) * (p1 + 2.0 * p2 + 2.0 * p3 + p4);
+}
+
+// dot product of two 4-vectors (time in x, space in yzw) in the curved metric at a point with strength f and infall l
+float kdot(vec4 A, vec4 B, float f, vec3 l) {
+  return -A.x * B.x + dot(A.yzw, B.yzw) + f * (A.x + dot(l, A.yzw)) * (B.x + dot(l, B.yzw));
+}
+
+// light leaving a hovering camera at pos in direction dir of its own frame (right, up, forward).
+// the frame is built from the seeds in the curved metric, right first, then forward, then up
+vec3 kerr_launch(vec3 pos, vec3 right, vec3 up, vec3 fwd, vec3 dir) {
+  float r, f;
+  vec3 l, dr, df;
+  kerr_field(pos, r, f, l, dr, df);
+  // the hovering camera's clock ticks along t only
+  vec4 u = vec4(1.0 / sqrt(1.0 - f), 0.0, 0.0, 0.0);
+  // each seed with the parts along the clock and the earlier seeds taken out, then made length 1
+  vec4 er = vec4(0.0, right) + kdot(vec4(0.0, right), u, f, l) * u;
+  er /= sqrt(kdot(er, er, f, l));
+  vec4 ef = vec4(0.0, fwd) + kdot(vec4(0.0, fwd), u, f, l) * u;
+  ef -= kdot(ef, er, f, l) * er;
+  ef /= sqrt(kdot(ef, ef, f, l));
+  vec4 eu = vec4(0.0, up) + kdot(vec4(0.0, up), u, f, l) * u;
+  eu -= kdot(eu, er, f, l) * er;
+  eu -= kdot(eu, ef, f, l) * ef;
+  eu /= sqrt(kdot(eu, eu, f, l));
+  // light moving through the camera's time at speed 1 in direction dir, index lowered, energy scaled to 1
+  vec4 k = u + dir.x * er + dir.y * eu + dir.z * ef;
+  float lk = k.x + dot(l, k.yzw);
+  float pt = -k.x + f * lk;
+  return (-1.0 / pt) * (k.yzw + (f * lk) * l);
+}
+
+// thin disk temperature with the inner edge at r_in, scaled so the ring at 49/36 of it reads peak kelvin
+float disk_temperature_from(float r, float peak, float r_in) {
+  float heat = (1.0 - sqrt(r_in / r)) / (r * r * r);
+  float rp = 49.0 / 36.0 * r_in;
+  return peak * pow(max(heat, 0.0) / ((1.0 - sqrt(r_in / rp)) / (rp * rp * rp)), 0.25);
+}
+
+// the disk's shift with spin: what a zamo loses climbing out to the camera, then the gas orbiting at 1 / (r^1.5 + a)
+float kerr_g(float r, float L) {
+  float a = u_spin, sn = sin(u_elev);
+  float g = 1.0;
+  float cam = sqrt(1.0 - 2.0 * u_r / (u_r * u_r + a * a * sn * sn));
+  float delta = r * r - 2.0 * r + a * a, big_a = (r * r + a * a) * (r * r + a * a) - a * a * delta;
+  float lapse = sqrt(delta * r * r / big_a);
+  if (u_gravity) g *= lapse / cam;
+  if (u_doppler) {
+    float rs = r * sqrt(r), omega = 1.0 / (rs + a);
+    float ut = (rs + a) / (pow(r, 0.75) * sqrt(rs - 3.0 * sqrt(r) + 2.0 * a));
+    g /= ut * lapse * (1.0 + omega * L);
+  }
+  return g;
+}
+
 // how shifted the disk's light is when it reaches the camera, above 1 bluer and brighter
 float disk_g(float r, float L) {
+  // a spinning hole has its own formula
+  if (SPIN != 0) return kerr_g(r, L);
   float g = 1.0;
   // climbing out of the well from r up to the camera
   if (u_gravity) g *= sqrt(1.0 - 2.0 / r) / sqrt(1.0 - 2.0 / u_r);
@@ -292,10 +405,20 @@ void main() {
   float ce = cos(u_elev), se = sin(u_elev), ca = cos(u_azim), sa = sin(u_azim);
   vec3 pos = vec3(0.0, u_r * se, u_r * ce);
   vec3 vel = vec3(v.x, v.y * ce + v.z * se, v.z * ce - v.y * se);
+  // a spinning hole: the camera sits at boyer-lindquist radius r, and vel holds the ray's momentum instead of its velocity.
+  // right goes around the spin axis, forward straight down the radius, which leans in a little with spin, up is what's left
+  const bool kerr = SPIN != 0;
+  if (kerr) {
+    float ra = sqrt(u_r * u_r + u_spin * u_spin);
+    pos = vec3(0.0, u_r * se, ra * ce);
+    vel = kerr_launch(pos, vec3(1.0, 0.0, 0.0), vec3(0.0, ce, -se), vec3(0.0, -se, -ce * u_r / ra), vec3(d.x, d.y, -d.z));
+  }
   pos = vec3(pos.x * ca + pos.z * sa, pos.y, pos.z * ca - pos.x * sa);
   vel = vec3(vel.x * ca + vel.z * sa, vel.y, vel.z * ca - vel.x * sa);
-  // angular momentum about the spin axis never changes, so the disk's doppler shift can use it
+  // angular momentum about the spin axis never changes, so the disk's doppler shift can use it. same formula for the spinning hole's momentum
   float L = cross(pos, vel).y;
+  // where the disk starts, the isco
+  float r_in = kerr ? u_isco : 6.0;
   // the whole angular momentum never changes either, and with energy 1 it's the impact parameter b
   float b = length(cross(pos, vel));
   float leftover_bend = 0.75 * b * b * b;
@@ -317,13 +440,24 @@ void main() {
   for (int i = 0; i < MAX_STEPS; ++i) {
     // out of steps from the slider, counts as falling in
     if (i >= u_steps) break;
-    float r = length(pos);
+    float r = kerr ? kerr_radius(pos) : length(pos);
     // inside the horizon, the ray is gone and the pixel stays black
-    if (r < 2.0) break;
-    // heading out and far away, or past the disk with almost no bend left, so paint the sky it points at
+    if (r < (kerr ? u_horizon : 2.0)) break;
+    // heading out and far away, or past the disk with almost no bend left, so paint the sky it points at.
+    // the spinning hole's ray moves along its velocity, not its momentum, so that's worked out only when it's nearly done
     float r2 = r * r;
-    if (dot(pos, vel) > 0.0 && (r > ESCAPE_R || (r > u_outer && leftover_bend < BEND_TOL * r2 * r2))) {
-      vec3 dir = normalize(vel);
+    // with spin the heading still swings by about (b + a) / r^2 on the way out, the frame dragging and the curved
+    // coordinates fading off slower than the plain bend, so those rays go out farther first. it's a rough bound: with it the
+    // spinning pixel test views match the cpu as well as with no early exit at all
+    float left = kerr ? 4.0 * (b + u_spin) * r2 : leftover_bend;
+    bool done = r > ESCAPE_R || (r > u_outer && left < BEND_TOL * r2 * r2);
+    vec3 heading = vel;
+    if (kerr && done) {
+      vec3 dp;
+      kerr_derivs(pos, vel, heading, dp);
+    }
+    if (dot(pos, heading) > 0.0 && done) {
+      vec3 dir = normalize(heading);
 #if !GAS
       color = u_stars ? star_sky(dir) : checker_sky(dir);
 #else
@@ -334,15 +468,18 @@ void main() {
       break;
     }
     vec3 prev = pos;
-    // 1% of r steps, bigger once the ray is past b and nearly straight, never over 10% of r
-    rk4_step(pos, vel, min(STEP_FRAC * max(1.0, r / max(b, 1e-3)), MAX_STEP_FRAC) * r);
+    // 1% of r steps, bigger once the ray is past b and nearly straight, never over 10% of r.
+    // with spin, close in the step follows the gap to the horizon instead, with a floor so falling rays still cross it
+    float grow = min(STEP_FRAC * max(1.0, r / max(b, 1e-3)), MAX_STEP_FRAC);
+    if (kerr) kerr_rk4(pos, vel, max(grow * min(r, 3.0 * (r - u_horizon)), 1e-4));
+    else rk4_step(pos, vel, grow * r);
     // crossed the disk plane this step, find where and check it's on the disk.
     // a ray starting right on the plane is leaving it, not hitting it
     if (u_outer > 0.0 && prev.y != 0.0 && (prev.y > 0.0) != (pos.y > 0.0)) {
       vec3 hit = mix(prev, pos, prev.y / (prev.y - pos.y));
-      float hit_r = length(hit);
-      if (hit_r >= 6.0 && hit_r <= u_outer) {
-        float temp = u_uniform ? u_peak : disk_temperature(hit_r, u_peak);
+      float hit_r = kerr ? kerr_radius(hit) : length(hit);
+      if (hit_r >= r_in && hit_r <= u_outer) {
+        float temp = u_uniform ? u_peak : kerr ? disk_temperature_from(hit_r, u_peak, r_in) : disk_temperature(hit_r, u_peak);
 #if !GAS
         color = disk_color(disk_g(hit_r, L) * temp);
         break;
@@ -354,7 +491,7 @@ void main() {
           float weight = k == 0 ? 1.0 - blend_b : blend_b;
           if (weight > 0.005) density += weight * gas_density(hit, hit_r, k == 0 ? phase_a : phase_b);
         }
-        float edges = smoothstep(6.0, 6.9, hit_r) * (1.0 - smoothstep(0.72 * u_outer, u_outer, hit_r));
+        float edges = smoothstep(r_in, r_in + 0.9, hit_r) * (1.0 - smoothstep(0.72 * u_outer, u_outer, hit_r));
         float cover = clamp(0.92 * density * edges, 0.0, 0.97);
         // thicker gas shines more, with a floor so the thin parts still glow
         light += through * cover * GAS_GAIN * (0.35 + 0.9 * density) * disk_light(disk_g(hit_r, L) * temp);
@@ -367,8 +504,9 @@ void main() {
     // gas: a faint haze hugging the disk plane, brightest near the hot inner rings. it softens the hard line where the sheet ends
     if (u_outer > 0.0 && u_peak > 0.0 && abs(pos.y) < 1.6) {
       float hr = length(pos);
-      if (hr > 6.0 && hr < u_outer) {
-        float warmth = max(heating(hr), 0.0) / heating(49.0 / 36.0 * 6.0);
+      if (hr > r_in && hr < u_outer) {
+        // the heating at this radius next to the hottest ring's, the temperature curve to the fourth
+        float warmth = pow(disk_temperature_from(hr, 1.0, r_in), 4.0);
         float step_len = length(pos - prev);
         light += through * u_exposure * 0.035 * step_len * exp(-2.4 * abs(pos.y)) * warmth * (1.0 - smoothstep(0.72 * u_outer, u_outer, hr)) * vec3(1.0, 0.62, 0.3);
       }

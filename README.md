@@ -1,6 +1,6 @@
 # Event Horizon
 
-A real-time black hole renderer that runs in the browser. Light rays bend around a non-spinning black hole, so you see its black shadow, the stars lensed around it, and an accretion disk that's brighter on the side spinning toward you.
+A real-time black hole renderer that runs in the browser. Light rays bend around a black hole, spinning or not, so you see its black shadow, the stars lensed around it, and an accretion disk that's brighter on the side spinning toward you.
 
 **Live demo: [joshuacortes195.github.io/event-horizon](https://joshuacortes195.github.io/event-horizon/)** (needs WebGL2, so any recent desktop or phone browser)
 
@@ -34,6 +34,12 @@ None of that is physics. The streaks are layered noise, not a simulation of turb
 
 ![the Interstellar preset with the cinematic look on](docs/images/gas-interstellar.png)
 
+### Spin
+
+![the Interstellar preset at spin 0.6, with the cinematic look](docs/images/spin-interstellar.png)
+
+The Spin slider (0 to 0.99) switches the shader to a second ray tracer for a spinning (Kerr) black hole, the same math as the C++ one in `core/kerr.cpp`. The shadow gets flattened on the side spinning toward you, since light going with the spin can orbit closer before it's caught, and the disk reaches in closer, down to 2.32M at a = 0.9. At spin 0 the old tracer runs exactly as before, pixel for pixel. The spinning tracer costs more per pixel, numbers below.
+
 ## Presets
 
 | Edge on | Face on |
@@ -42,7 +48,7 @@ None of that is physics. The streaks are layered noise, not a simulation of turb
 | **Interstellar** | **Checkerboard sky** |
 | ![interstellar preset](docs/images/interstellar.png) | ![checkerboard sky](docs/images/checkerboard.png) |
 
-The Interstellar preset copies what the film's visual effects team describes in their paper (James, von Tunzelmann, Franklin and Thorne 2015): the camera 74.1M away and 3.44 degrees above the disk, one 4500K temperature across the whole disk, and no Doppler or gravitational shifts at all, because they left those out of the film on purpose. Their black hole spins and mine doesn't, so the picture comes out different. The checkerboard sky is the debug view. Straight lines in the sky make the bending easy to see, and it's the sky the CPU vs GPU test uses.
+The Interstellar preset copies what the film's visual effects team describes in their paper (James, von Tunzelmann, Franklin and Thorne 2015): the camera 74.1M away and 3.44 degrees above the disk, one 4500K temperature across the whole disk, and no Doppler or gravitational shifts at all, because they left those out of the film on purpose. Their black hole spins at a = 0.6, and so does the preset. The picture still isn't theirs, since their disk's look was made by artists, but the camera, spin and disk settings match. The checkerboard sky is the debug view. Straight lines in the sky make the bending easy to see, and it's the sky the CPU vs GPU test uses.
 
 The control panel has the camera (distance, angle above the disk, angle around the hole, field of view), the disk (on or off, outer edge, temperature, redshift, beaming, one temperature everywhere), disk brightness, stars or checkerboard, and quality (max steps per ray, resolution). The address bar follows the view, so a link opens the same picture. On a phone the panel is a sheet along the bottom, one finger orbits and two fingers pinch to zoom.
 
@@ -74,7 +80,7 @@ From the C++ tracer's tests in `tests/` (26 test cases, 104 assertions):
 
 ### CPU vs GPU
 
-A Playwright test renders six views on both the C++ tracer and the shader and compares them channel by channel. At most 39 of 57,600 pixels differ by more than 16 out of 255, all on knife edges like the rim of the shadow or the edge of a checkerboard square.
+A Playwright test renders ten views on both the C++ tracer and the shader and compares them channel by channel, four of them with the hole spinning (a = 0.6, 0.9 and 0.99). At most 41 of 57,600 pixels differ by more than 16 out of 255, all on knife edges like the rim of the shadow or the edge of a checkerboard square.
 
 ### Frame time
 
@@ -88,11 +94,13 @@ The `?bench` page draws each view 30 times after 5 warmups and takes the median,
 
 The early exit and the adaptive step made the shader 1.70x to 2.03x faster on the RTX 3060 at 1080p (default view 25.8 ms to 15.2 ms), and in the five views I checked pixel by pixel, not one pixel changed whether it shows sky, disk or shadow. I set myself a goal of 60 fps at default quality on my Intel Mac, and it misses: 40 fps at 640 x 360 and less at bigger sizes. My iPhone 16 clears 60 at 640 x 360 (Safari only reports whole milliseconds, so its numbers are coarser). The live page shows the measured time of the last still frame in the corner, so you can see what your own GPU does.
 
+The spinning tracer costs more. In one `?bench` run on the Intel Mac on 2026-11-20 (smooth disk, 4000 steps), the Interstellar camera took 36.9 ms at 640 x 360 without spin and 112.3 ms at a = 0.6, and the Edge on camera 34.8 ms without spin and 103.4 ms at a = 0.9, so about 3 times as long (3.4 to 3.5 times at 1080p). Each step works out the curved space four times with more math in each one.
+
 The gas look is a second build of the same shader, so the smooth disk costs exactly what it did before. Measured on the Intel Mac's Iris Plus 655 on 2026-11-15, one still frame of the default view in a 640 x 360 and a 1280 x 720 window (the page's own corner readout, not the bench page, so these are not comparable with the table above): smooth 43.8 ms and 115.2 ms, gas 70.9 ms and 186.6 ms. So the gas costs about 1.6 times a smooth frame there, and that Mac is too slow to animate it, so it shows the gas as a still picture.
 
 ## Limits
 
-- The black hole doesn't spin (Schwarzschild, not Kerr), so the Interstellar preset is an approximation of the film, not a copy
+- With spin, the disk keeps the simple thin disk temperature curve with its inner edge moved to the spin's ISCO, not the full Novikov-Thorne profile, and it always orbits the same way the hole spins
 - The disk is infinitely thin, with no thickness, real turbulence or jets, and it's colored as one blackbody per pixel. The cinematic look paints streaks on it with noise, it does not simulate them, and its glow and white balance are camera choices
 - Light travel time across the disk is ignored
 - On an integrated GPU a full resolution still frame at 1080p takes about 0.2 seconds, so the page leans on dropping the resolution while you drag

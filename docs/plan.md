@@ -191,7 +191,7 @@ What changed while building it:
 - The deploy workflow runs the C++ tests next to the web build and only publishes if both pass. The browser tests stay local, since they lean on SwiftShader timing I haven't checked on a Linux runner
 - Phone numbers came after the site was live, since the easiest way to run `?bench` on a phone is to open the live link. My iPhone 16 got 90.9 fps at 640 x 360 on the default view, 29.4 at 720p and 13.7 at 1080p, faster than the Intel Mac on every row
 
-### Phase 7: spinning black hole (in progress)
+### Phase 7: spinning black hole (done 2026-11-20, waiting on a push)
 
 Split in two sessions.
 
@@ -222,6 +222,8 @@ What changed while building it:
 - Steps of 1% of r were too coarse at a = 0.99, where the light orbit is 0.03M outside the horizon. Close in the step now follows the gap to the horizon, with a floor so falling rays still cross it
 - The gravity and Doppler toggles split at a ZAMO instead of a hovering emitter, since nothing can hover inside 2M and a fast spinning hole's disk reaches in there
 - My first set of tests let three broken versions through (the camera's forward lean, the ZAMO lapse, the camera's clock off the plane), and the review found three more (the camera's up direction, the gas's Omega, the disk hit radius). I added a test for each
+
+7b, done 2026-11-20: the Kerr tracer is in the shader as a compile switch (`#define SPIN`), so the non-spinning builds are byte for byte the old ones. The Spin slider (0 to 0.99) is in a new "Black hole" panel group, spin is in the link, the Interstellar preset sets 0.6, Edge on and Face on leave it alone and Reset sets 0. Four spinning views in the CPU vs GPU test (worst 41 of 57,600 pixels), two spinning views in `?bench` (about 3 to 3.5 times a non-spinning frame on the Mac), two panel tests. With spin the early exit uses a looser leftover bend, 4 (b + a) / r^2, after the old rule left 112 wrong pixels on the spinning shadow view. Still open: PC and phone numbers for the spin rows, only if I want them.
 
 ### Gas look (2026-11-15, outside the phases)
 

@@ -5,6 +5,7 @@ export type View = {
   fov: number; // field of view across the width, degrees
   elev: number; // camera angle above the disk plane, degrees
   azim: number; // camera angle around the spin axis, degrees
+  spin: number; // the hole's spin a, 0 is not spinning, 0.99 is nearly as fast as a black hole can go
   disk: boolean;
   outer: number; // disk outer edge, in M
   temp: number; // hottest ring temperature, kelvin
@@ -25,6 +26,7 @@ export const LIMITS = {
   fov: [20, 120],
   elev: [-90, 90],
   azim: [-180, 180],
+  spin: [0, 0.99],
   outer: [7, 60],
   temp: [2000, 20000],
   exposure: [-3, 3],
@@ -35,19 +37,19 @@ export const LIMITS = {
 // what the page opens with. the camera sits far back with a narrow lens, so the disk reads as a thin ring with its far side
 // bent up over the shadow and under it, the way it's usually pictured
 export const DEFAULTS: View = {
-  r: 60, fov: 38, elev: 6, azim: 0,
+  r: 60, fov: 38, elev: 6, azim: 0, spin: 0,
   disk: true, outer: 20, temp: 6000,
   redshift: true, beaming: true, uniform: false,
   stars: true, gas: true, motion: true, exposure: 0, steps: 4000, quality: 1,
 };
 
 // one click camera and disk setups. the interstellar one copies the film team's paper:
-// 74.1M away, 3.44 deg above the disk, one 4500K temperature, no redshift or beaming.
-// it's an approximation, their hole spins at a = 0.6 and mine doesn't
+// 74.1M away, 3.44 deg above the disk, one 4500K temperature, no redshift or beaming, spin a = 0.6.
+// edge on and face on leave the spin alone
 export const PRESETS: Record<string, Partial<View>> = {
   'Edge on': { r: 50, fov: 80, elev: 2, azim: 0, disk: true, outer: 20, temp: 6000, redshift: true, beaming: true, uniform: false },
   'Face on': { r: 50, fov: 80, elev: 90, azim: 0, disk: true, outer: 20, temp: 6000, redshift: true, beaming: true, uniform: false },
-  Interstellar: { r: 74.1, fov: 40, elev: 3.44, azim: 0, disk: true, outer: 20, temp: 4500, redshift: false, beaming: false, uniform: true },
+  Interstellar: { r: 74.1, fov: 40, elev: 3.44, azim: 0, spin: 0.6, disk: true, outer: 20, temp: 4500, redshift: false, beaming: false, uniform: true },
 };
 
 // keeps a number inside its slider range
