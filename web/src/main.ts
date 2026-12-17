@@ -1,6 +1,13 @@
 import fragSrc from './blackhole.frag?raw';
 import { getView, setView, subscribe, toUrl } from './view';
 import { makePost } from './post';
+// interaction kit: utility shim first, then the kit's motion css so its layer sits under the utilities
+import './ui/utilities.css';
+import './ui/motion.css';
+import { installInteractions } from './ui';
+
+// turns on press pulses and the other kit effects for the buttons and sliders, the canvas is never a button so it's left alone
+installInteractions();
 
 // corners of a quad covering the whole screen, made from the vertex number so no buffers are needed.
 // drawn as a triangle strip, 4 vertices make the two triangles

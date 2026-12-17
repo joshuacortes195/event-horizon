@@ -22,6 +22,12 @@
         --accent: #f2b56b;
         --glass: rgba(12, 12, 16, 0.82);
         --line: rgba(255, 255, 255, 0.08);
+        /* the interaction kit's colors, pointed at the page's own tokens above */
+        --ui-accent: var(--accent);
+        --ui-ink: var(--ink);
+        --ui-danger: var(--accent);
+        --ui-pill: var(--ink);
+        --ui-muted: var(--muted);
       }
 
       /* full screen black page with the canvas filling it */
@@ -63,10 +69,11 @@
         background: none; border: 0; color: inherit; font: inherit; font-weight: 600;
         padding: 10px 14px; text-align: left; cursor: pointer; border-radius: 12px;
       }
-      .handle svg { width: 12px; height: 12px; color: var(--muted); transition: transform 0.2s ease; }
-      .panel.open .handle svg { transform: rotate(180deg); }
+      .handle { min-height: 44px; }
+      .handle svg { width: 12px; height: 12px; color: var(--muted); }
+      /* hold to reset, the 44px tap target and the faint fill the hold draws */
       .reset {
-        margin-right: 8px; padding: 4px 8px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px;
+        margin-right: 8px; padding: 4px 8px; min-width: 44px; min-height: 44px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 12px;
         background: none; border: 0; color: var(--muted);
       }
       .reset:hover { color: var(--ink); background: rgba(255, 255, 255, 0.06); }
@@ -79,25 +86,30 @@
       /* slider rows: name on the left, value on the right, the slider under them */
       .row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 8px; }
       .row .value { color: var(--accent); font-variant-numeric: tabular-nums; }
-      .row input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent); }
+      /* the rubber band slider spans the whole row under the name and value */
+      .row .slider { grid-column: 1 / -1; }
 
       /* checkbox rows with an optional gray hint under the name, grayed out when the disk is off */
-      .toggle { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: baseline; margin-bottom: 7px; cursor: pointer; }
+      .toggle { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; align-items: baseline; align-content: center; min-height: 44px; margin-bottom: 7px; cursor: pointer; }
       .toggle input { accent-color: var(--accent); margin: 0; align-self: center; }
       .toggle .hint { grid-column: 2; font-size: 11.5px; color: var(--muted); }
       /* gray line of help under a slider */
       .panel .note { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); }
-      .toggle.off, .row.off { opacity: 0.4; cursor: default; }
+      /* a disabled row dims its text, the slider dims itself */
+      .toggle.off, .row.off { cursor: default; }
+      .toggle.off { opacity: 0.4; }
+      .row.off .name, .row.off .value { opacity: 0.4; }
 
-      /* the three preset buttons in a row, the one matching the view is lit up */
+      /* the preset buttons in a row, the one matching the view gets the glide pill behind it */
       .presets { display: flex; gap: 6px; }
       .presets button {
-        flex: 1; padding: 7px 4px; border-radius: 8px; cursor: pointer; font: inherit;
+        flex: 1; min-height: 44px; padding: 7px 4px; border-radius: 8px; cursor: pointer; font: inherit;
         background: rgba(255, 255, 255, 0.06); color: inherit; border: 1px solid rgba(255, 255, 255, 0.12);
         transition: background 0.15s ease, border-color 0.15s ease;
       }
       .presets button:hover { background: rgba(255, 255, 255, 0.12); }
-      .presets button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); background: rgba(242, 181, 107, 0.1); }
+      /* the lit preset drops its own fill, the pill shows through and the text goes dark on it */
+      .presets button[aria-pressed='true'] { background: transparent; border-color: transparent; color: #000; }
 
       /* phones: the intro gets smaller and the panel becomes a sheet along the bottom */
       @media (max-width: 700px) {

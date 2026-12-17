@@ -1,0 +1,88 @@
+/* the few tailwind utility names the kit uses, written out as plain css since this app has no tailwind */
+
+/* utilities sit above the kit's components layer, so they can override it like tailwind did */
+@layer components, utilities;
+
+@layer utilities {
+  /* position and layers */
+  .relative { position: relative; }
+  .absolute { position: absolute; }
+  .inset-y-0 { top: 0; bottom: 0; }
+  .left-0 { left: 0; }
+  .left-1\/2 { left: 50%; }
+  .top-1\/2 { top: 50%; }
+  .top-full { top: 100%; }
+
+  /* centering a thing on its own middle, the x and y halves set their own var so both can stack */
+  .-translate-x-1\/2 { --kit-x: -50%; translate: var(--kit-x) var(--kit-y, 0); }
+  .-translate-y-1\/2 { --kit-y: -50%; translate: var(--kit-x, 0) var(--kit-y); }
+
+  /* flex and grid rows */
+  .flex { display: flex; }
+  .inline-flex { display: inline-flex; }
+  .grid { display: grid; }
+  .place-items-center { place-items: center; }
+  .items-center { align-items: center; }
+  .justify-center { justify-content: center; }
+  .flex-1 { flex: 1 1 0%; }
+  .shrink-0 { flex-shrink: 0; }
+  .min-w-0 { min-width: 0; }
+  .gap-2 { gap: 8px; }
+  .gap-2\.5 { gap: 10px; }
+
+  /* spacing and sizes */
+  .py-3 { padding-top: 12px; padding-bottom: 12px; }
+  .pl-3 { padding-left: 12px; }
+  .pr-1\.5 { padding-right: 6px; }
+  .mt-1 { margin-top: 4px; }
+  .h-11 { height: 44px; }
+  .h-1\.5 { height: 6px; }
+  .size-4 { width: 16px; height: 16px; }
+  .size-\[52px\] { width: 52px; height: 52px; }
+  .w-full { width: 100%; }
+  .w-\[52px\] { width: 52px; }
+  .min-h-\[52px\] { min-height: 52px; }
+
+  /* text */
+  .font-sans { font-family: inherit; }
+  .text-\[11px\] { font-size: 11px; }
+  .text-\[16px\] { font-size: 16px; }
+  .whitespace-nowrap { white-space: nowrap; }
+  .text-\[var\(--ui-muted\)\] { color: var(--ui-muted); }
+  .text-\[var\(--ui-ink\)\] { color: var(--ui-ink); }
+  .placeholder\:text-\[var\(--ui-muted\)\]::placeholder { color: var(--ui-muted); }
+
+  /* fills, the kit's own colors from the --ui vars */
+  .bg-transparent { background-color: transparent; }
+  .bg-\[var\(--ui-pill\)\] { background-color: var(--ui-pill); }
+  .bg-\[var\(--ui-accent\)\] { background-color: var(--ui-accent); }
+  .bg-\[color-mix\(in_srgb\,var\(--ui-ink\)_15\%\,transparent\)\] { background-color: color-mix(in srgb, var(--ui-ink) 15%, transparent); }
+
+  /* shape and shadow */
+  .rounded-full { border-radius: 9999px; }
+  .shadow-\[0_1px_6px_rgba\(0\,0\,0\,0\.4\)\] { box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); }
+
+  /* pointer and opacity */
+  .cursor-pointer { cursor: pointer; }
+  .touch-none { touch-action: none; }
+  .pointer-events-none { pointer-events: none; }
+  .opacity-0 { opacity: 0; }
+  .opacity-40 { opacity: 0.4; }
+  .opacity-100 { opacity: 1; }
+  .outline-none { outline: 2px solid transparent; outline-offset: 2px; }
+
+  /* fades and the thumb's grow, the timing comes from the defaults below */
+  .transition-opacity { transition-property: opacity; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); transition-duration: 150ms; }
+  .transition-\[scale\] { transition-property: scale; transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1); transition-duration: 150ms; }
+  .duration-150 { transition-duration: 150ms; }
+  .duration-200 { transition-duration: 200ms; }
+  @media (prefers-reduced-motion: reduce) {
+    .motion-reduce\:transition-none { transition: none; }
+  }
+
+  /* only visible to screen readers */
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+}

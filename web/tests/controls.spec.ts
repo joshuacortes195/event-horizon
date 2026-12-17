@@ -14,6 +14,14 @@ function watchErrors(page: Page) {
   return errors;
 }
 
+// reset is a hold to confirm button now, so focus it and hold enter past its fill time
+async function holdReset(page: Page) {
+  await page.getByRole('button', { name: 'Hold to reset the view' }).focus();
+  await page.keyboard.down('Enter');
+  await page.waitForTimeout(1500);
+  await page.keyboard.up('Enter');
+}
+
 // the address bar's settings as an object
 const urlParams = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 
@@ -61,8 +69,8 @@ test('the preset matching the view lights up, and reset goes back to the default
   await pressed('Interstellar', false);
 
   // reset: camera and disk back to the defaults, the cheap quality settings stay
-  await page.getByRole('button', { name: 'Reset' }).click();
-  await expect(page.getByLabel('Distance')).toHaveValue('60');
+  await holdReset(page);
+  await expect(page.getByLabel('Distance')).toHaveAttribute('aria-valuenow', '60');
   await expect(page.getByLabel('Doppler beaming')).toBeChecked();
   await expectUrl(page, { r: undefined, temp: undefined, quality: '0.5', steps: '500' });
 
@@ -143,8 +151,8 @@ test('disk brightness actually changes the picture', async ({ page }) => {
 test('a shared link opens the same view in the panel', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(`/?${CHEAP}&r=42&elev=12.5&beaming=0&stars=0`);
-  await expect(page.getByLabel('Distance')).toHaveValue('42');
-  await expect(page.getByLabel('Above the disk')).toHaveValue('12.5');
+  await expect(page.getByLabel('Distance')).toHaveAttribute('aria-valuenow', '42');
+  await expect(page.getByLabel('Above the disk')).toHaveAttribute('aria-valuenow', '12.5');
   await expect(page.getByLabel('Doppler beaming')).not.toBeChecked();
   await expect(page.getByLabel('Starfield')).not.toBeChecked();
   expect(errors).toEqual([]);
@@ -154,9 +162,9 @@ test('a messy link falls back to sensible values', async ({ page }) => {
   const errors = watchErrors(page);
   // blank values keep the defaults, an angle past 180 wraps around, a 0K disk is no disk
   await page.goto(`/?${CHEAP}&fov=&r=abc&azim=270&temp=0&disk=1`);
-  await expect(page.getByLabel('Field of view')).toHaveValue('38');
-  await expect(page.getByLabel('Distance')).toHaveValue('60');
-  await expect(page.getByLabel('Around the hole')).toHaveValue('-90');
+  await expect(page.getByLabel('Field of view')).toHaveAttribute('aria-valuenow', '38');
+  await expect(page.getByLabel('Distance')).toHaveAttribute('aria-valuenow', '60');
+  await expect(page.getByLabel('Around the hole')).toHaveAttribute('aria-valuenow', '-90');
   await expect(page.getByLabel('Accretion disk')).not.toBeChecked();
   expect(errors).toEqual([]);
 });
@@ -170,7 +178,7 @@ test('dragging orbits the camera and the panel follows', async ({ page }) => {
   await page.mouse.move(140, 300, { steps: 5 });
   await page.mouse.up();
   // 100 px at 0.3 deg per px swings the camera 30 deg the other way
-  await expect(page.getByLabel('Around the hole')).toHaveValue('-30');
+  await expect(page.getByLabel('Around the hole')).toHaveAttribute('aria-valuenow', '-30');
   expect(errors).toEqual([]);
 });
 
@@ -253,8 +261,8 @@ test('the cinematic look draws with the hole spinning', async ({ page }) => {
 test('the spin slider reaches both ends, presets set or keep the spin, and reset stops it', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(`/?${CHEAP}`);
-  const spin = page.getByRole('slider', { name: /^Spin / });
-  await expect(spin).toHaveValue('0');
+  const spin = page.getByRole('slider', { name: 'Spin' });
+  await expect(spin).toHaveAttribute('aria-valuenow', '0');
 
   // the top of the slider, then back to not spinning, which is the default so it drops out of the url
   await spin.focus();
@@ -265,13 +273,13 @@ test('the spin slider reaches both ends, presets set or keep the spin, and reset
 
   // interstellar spins at 0.6 like the film's hole, edge on keeps whatever spin is set
   await page.getByRole('button', { name: 'Interstellar' }).click();
-  await expect(spin).toHaveValue('0.6');
+  await expect(spin).toHaveAttribute('aria-valuenow', '0.6');
   await page.getByRole('button', { name: 'Edge on' }).click();
   await expectUrl(page, { spin: '0.6', elev: '2' });
 
   // reset goes back to a hole that doesn't spin
-  await page.getByRole('button', { name: 'Reset' }).click();
-  await expect(spin).toHaveValue('0');
+  await holdReset(page);
+  await expect(spin).toHaveAttribute('aria-valuenow', '0');
   await expectUrl(page, { spin: undefined });
   expect(errors).toEqual([]);
 });
@@ -279,8 +287,8 @@ test('the spin slider reaches both ends, presets set or keep the spin, and reset
 test('a link with a spin opens it in the panel, and a spin past the end is held at 0.99', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(`/?${CHEAP}&spin=0.35`);
-  await expect(page.getByRole('slider', { name: /^Spin / })).toHaveValue('0.35');
+  await expect(page.getByRole('slider', { name: 'Spin' })).toHaveAttribute('aria-valuenow', '0.35');
   await page.goto(`/?${CHEAP}&spin=4`);
-  await expect(page.getByRole('slider', { name: /^Spin / })).toHaveValue('0.99');
+  await expect(page.getByRole('slider', { name: 'Spin' })).toHaveAttribute('aria-valuenow', '0.99');
   expect(errors).toEqual([]);
 });
