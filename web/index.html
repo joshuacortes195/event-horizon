@@ -121,6 +121,8 @@
 
       /* no spinning chevron for people who turned motion off */
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+      /* the code link is a full 44px tap on touch screens */
+      @media (pointer: coarse) { .code-link { display: inline-flex; align-items: center; min-height: 44px; } }
     </style>
   </head>
   <body>
@@ -131,7 +133,7 @@
       <p class="what">Light bending around a black hole, spinning or not, traced live on your GPU.</p>
       <p class="how"><span class="mouse-only">Drag to orbit, scroll to zoom</span><span class="touch-only">Drag to orbit, pinch to zoom</span></p>
       <p class="stats" id="stats"></p>
-      <p><a href="https://github.com/joshuacortes195/event-horizon">How it works and the code</a></p>
+      <p><a class="code-link" href="https://github.com/joshuacortes195/event-horizon">How it works and the code</a></p>
     </header>
     <div id="panel"></div>
     <script type="module" src="/src/main.ts"></script>

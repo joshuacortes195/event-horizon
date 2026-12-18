@@ -26,9 +26,10 @@ async function holdReset(page: Page) {
 const urlParams = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 
 // waits until the address bar has caught up with the view (it writes a quarter second after things settle).
-// undefined means the setting is back at its default, so it's left out of the url
+// undefined means the setting is back at its default, so it's left out of the url.
+// a software gpu can take seconds per frame, so it gets up to 30s to catch up
 const expectUrl = (page: Page, want: Record<string, string | undefined>) =>
-  expect.poll(() => Object.keys(want).map((k) => urlParams(page)[k])).toEqual(Object.values(want));
+  expect.poll(() => Object.keys(want).map((k) => urlParams(page)[k]), { timeout: 30_000 }).toEqual(Object.values(want));
 
 test('presets set the camera and the disk, and the url follows', async ({ page }) => {
   const errors = watchErrors(page);
